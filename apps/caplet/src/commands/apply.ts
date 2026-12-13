@@ -127,13 +127,18 @@ async function applyConfirmed(
   confirmed: ApplyRun,
   { run, blocking }: { run: ApplyRun; blocking: number },
 ): Promise<void> {
-  const accepted = new Set(deletions(confirmed.view));
-  if (blocking !== 0 || deletions(run.view).some((change) => !accepted.has(change))) {
+  if (blocking !== 0) {
     printDiagnostics(run.diagnostics, run.args);
+    run.out.failure("Resolution failed after confirmation; nothing was applied.");
+    process.exitCode = blocking;
+    return;
+  }
+  const accepted = new Set(deletions(confirmed.view));
+  if (deletions(run.view).some((change) => !accepted.has(change))) {
     run.out.failure(
       "The plan changed after confirmation; nothing was applied. Run caplet apply again.",
     );
-    process.exitCode = blocking === 0 ? 1 : blocking;
+    process.exitCode = 1;
     return;
   }
   await applyAndReport(run);

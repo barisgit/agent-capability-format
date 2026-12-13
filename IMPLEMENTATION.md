@@ -2427,7 +2427,7 @@ acf.adapter.scope-unsupported                # target has no installPath for req
 acf.adapter.effect-degraded                  # legacy report input; 0.1.0 hook writers refuse instead
 acf.adapter.hook-event-unsupported           # canonical hook event has no native equivalent
 acf.adapter.trigger-unsupported              # instruction trigger unsupported by target
-acf.adapter.facet-unsupported                # entire facet family unsupported by target
+acf.adapter.facet-unsupported                # partly supported family written in a reduced form
 acf.adapter.not-registered                   # target id has no adapter (impl error)
 acf.adapter.superseded                       # emit target has a direct-consumer extension available (info)
 

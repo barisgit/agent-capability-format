@@ -286,7 +286,11 @@ never dropped: caplet refuses the capability on that host. A refused
 capability gets no new, changed, or removed files on that host, the rest of
 the plan still applies, and the command exits 2. To recover, exclude the
 refused component (`exclude: { skills: [<name>] }`) or skip the host
-(`except: [<target>]`) on the `capabilities.yml` entry. Because a blocked
+(`except: [<target>]`) on the `capabilities.yml` entry. With the default
+targets, a capability that ships agents or commands is refused on hosts that do
+not read them, so `add` exits 2 until it names its hosts with `only:` or
+`except:`. Files an earlier caplet wrote for such a host stay until the
+refusal is resolved. Because a blocked
 capability keeps its previous `.agents/skills` copy, Pi can list a skill
 twice until the refusal is resolved.
 
