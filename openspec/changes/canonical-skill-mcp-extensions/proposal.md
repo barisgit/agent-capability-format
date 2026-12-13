@@ -5,7 +5,7 @@
 ## What Changes
 
 - Add package and skill `display-name`, releasing the SPEC.md §15 `displayName`/`title` reservation.
-- Add MCP `enabled`, `tools.enabled`, `tools.disabled`, `timeouts.startupMs` and `timeouts.toolMs` with cells that state native value-domain conditions and declare the loss of omitting a disabled server.
+- Add MCP `enabled`, `tools.enabled`, `tools.disabled`, `timeouts.startupMs`, `timeouts.toolMs` and `tools.promoted` with cells that state native value-domain conditions and declare the loss of omitting a disabled server.
 - Promote path-scoped skill activation only after `verified` tests prove the shared glob subset and activation scope for Claude and Cursor; otherwise it stays a per-target extra.
 - Define the migration from the per-target extras that `plugin-interop-foundation` accepts for these meanings to the new core fields.
 
@@ -21,4 +21,4 @@ None in `openspec/specs/`. Adds requirements to the `canonical-skills`, `canonic
 
 ## Impact
 
-- `packages/core` schemas and registry cells, `packages/adapters` serializers, SPEC.md §§4.2, 9, 13a, 15, README support tables. Existing per-target extras for these meanings keep working with a migration warning.
+- `packages/core` schemas and registry cells, `packages/adapters` serializers, SPEC.md §§4.2, 9, 13a, 15, README support tables. An existing per-target extra for a promoted meaning is `acf.extras.conflict` until task 4.1 adds the migration warning and `caplet check --fix`.

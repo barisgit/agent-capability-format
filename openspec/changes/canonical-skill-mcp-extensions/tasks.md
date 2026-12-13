@@ -6,9 +6,11 @@ Depends on `plugin-interop-foundation`; Agent Plugins cells depend on `agent-plu
 
 ## 2. MCP enablement, filters and timeouts
 
-- [ ] 2.1 Add `enabled` with native cells and the declared omission loss; verify with goldens for Codex and OpenCode native disable and a `lossy` omission diagnostic for Claude.
-- [ ] 2.2 Add `tools.enabled` and `tools.disabled` with refusals for carriers whose schema cannot carry them (Claude, the closed Agent Plugins `mcp.json`); verify with negative fixtures for Claude and the Copilot plugin carrier and a Copilot loose golden.
-- [ ] 2.3 Add `timeouts.startupMs` and `timeouts.toolMs` with unit conversion and value-domain conditions; verify with Claude goldens for 30000 and 500 ms and Codex second conversion.
+- [x] 2.1 Add `enabled` with native cells and the declared omission loss; verify with goldens for Codex and OpenCode native disable and a `lossy` omission diagnostic for Claude.
+- [x] 2.2 Add `tools.enabled` and `tools.disabled`, native on Codex (and `excludeTools` on Pi) and refused where the server entry cannot carry them; verify with Codex goldens and negative fixtures for Claude and loose targets.
+- [x] 2.3 Add `timeouts.startupMs` and `timeouts.toolMs` with unit conversion and value-domain conditions; verify with Claude goldens for 30000 and 500 ms and Codex second conversion.
+- [x] 2.4 Add `tools.promoted`, native on Pi and degraded elsewhere, and expose the new server fields in the SDK `McpServerView`; verify with goldens and SDK tests.
+- [ ] 2.5 Add the Copilot cells (loose `tools` allowlist, plugin-carrier refusal) and the Agent Plugins refusals for the server policy fields once `agent-plugins-output` lands; verify with a Copilot plugin-carrier negative fixture and a Copilot loose golden.
 
 ## 3. Path-scoped activation
 
