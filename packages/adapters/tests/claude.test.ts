@@ -9,6 +9,7 @@ import {
   emitInput,
   parseJsonDiff,
   readFixtureCapability,
+  refusedSources,
 } from "./util/capability";
 import { makeInMemoryFs } from "./util/in-memory-fs";
 
@@ -27,10 +28,12 @@ test("claude emits all native artifacts with marker and JSON pointer ownership",
   const instructions = byPath(result.diffs, ".claude/CLAUDE.md");
   expect(instructions.after).toContain("<!-- acf:begin test-cap.always -->");
   expect(instructions.owns).toEqual([{ kind: "marker", name: "test-cap.always" }]);
-  expect(byPath(result.diffs, ".claude/.acf/instructions/test-cap/triggered.md").after).toContain(
-    "operation_result",
-  );
-  expect(codes(result)).toContain("acf.support.refused");
+  expect(result.diffs.some((diff) => diff.path.includes(".acf/instructions"))).toBe(false);
+  expect(refusedSources(result)).toEqual([
+    "instruction.when.operation_result",
+    "instruction.when.file_context",
+    "hook.run",
+  ]);
   expect(result.diffs.some((diff) => diff.path.endsWith("settings.json"))).toBe(false);
   const mcpDiff = byPath(result.diffs, ".mcp.json");
   expect(mcpDiff.owns).toContainEqual({ kind: "json-pointer", pointer: "/mcpServers/fs" });
@@ -119,7 +122,7 @@ test("claude emits referenced prose assets beside emitted prose files", async ()
           {
             path: "instructions/context.md",
             origin: "markdown",
-            facet: { family: "instruction", name: "triggered" },
+            facet: { family: "instruction", name: "always" },
           },
         ],
       },
@@ -136,9 +139,7 @@ test("claude emits referenced prose assets beside emitted prose files", async ()
   expect(textAfter(byPath(result.diffs, ".claude/commands/examples.md"))).toBe(
     "command examples\n",
   );
-  expect(textAfter(byPath(result.diffs, ".claude/.acf/instructions/test-cap/context.md"))).toBe(
-    "instruction context\n",
-  );
+  expect(textAfter(byPath(result.diffs, ".claude/context.md"))).toBe("instruction context\n");
 });
 
 test("claude rejects skill assets at the reserved management notice path", async () => {

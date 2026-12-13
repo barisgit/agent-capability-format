@@ -68,9 +68,20 @@ const PACKAGE_FIELDS = [
   "package.keywords",
 ];
 
-test("fieldSupport declares one entry per skill, MCP, hook and package field or value condition", () => {
+const PROSE_FIELDS = [
+  "agent.definition",
+  "command.definition",
+  "instruction.activation=always",
+  "instruction.when.assistant_output",
+  "instruction.when.operation_input",
+  "instruction.when.operation_result",
+  "instruction.when.file_context",
+];
+
+test("fieldSupport declares one entry per core field or value condition", () => {
   expect(fieldSupport.map((entry) => entry.field)).toEqual([
     ...SKILL_FIELDS,
+    ...PROSE_FIELDS,
     ...MCP_FIELDS,
     "hook.run",
     ...PACKAGE_FIELDS,
@@ -170,6 +181,19 @@ test("targets no longer declare family-level skill or MCP support", () => {
     const support: Record<string, unknown> = targetMap[target]?.support ?? {};
     expect(support.skill).toBeUndefined();
     expect(support.mcp).toBeUndefined();
+  }
+});
+
+test("family-level prose support is none exactly where every cell refuses", () => {
+  const fields = { agent: ["agent.definition"], command: ["command.definition"] } as const;
+  const instructionFields = PROSE_FIELDS.filter((field) => field.startsWith("instruction."));
+  for (const target of targetIds) {
+    const support = targetMap[target]?.support ?? {};
+    const refusedAll = (ids: readonly string[]) =>
+      ids.every((id) => supportCell(id, target, "loose")?.kind === "refused");
+    expect(support.agent === "none").toBe(refusedAll(fields.agent));
+    expect(support.command === "none").toBe(refusedAll(fields.command));
+    expect(support.instruction === "none").toBe(refusedAll(instructionFields));
   }
 });
 

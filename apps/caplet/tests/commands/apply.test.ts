@@ -46,15 +46,13 @@ test("a refusal blocks its capability for that target until the component is exc
       "background (alpha-cap) / codex - blocked: skill background is not installed for codex",
     );
     expect(refused.stdout).toContain(
-      "review, alpha-helper, always, alpha-server (alpha-cap) / codex - blocked: capability alpha-cap is not installed for codex (skill background). Recovery: exclude: { skills: [background] } or except: [codex]",
+      "review, alpha-server (alpha-cap) / codex - blocked: capability alpha-cap is not installed for codex (skill background). Recovery: exclude: { skills: [background] } or except: [codex]",
     );
     expect(await exists(".claude", "skills", "background", "SKILL.md")).toBe(true);
     expect(await exists(".claude", "skills", "review", "SKILL.md")).toBe(true);
     expect(await exists(".claude", "agents", "alpha-helper.md")).toBe(true);
     expect(await exists(".agents", "skills", "review")).toBe(false);
     expect(await exists(".agents", "skills", "background")).toBe(false);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(false);
-    expect(await exists(".codex", "agents", "beta-helper.md")).toBe(true);
     const config = await readText(path.join(scope.cwd, ".codex", "config.toml"));
     expect(config).toContain("beta-server");
     expect(config).not.toContain("alpha-server");
@@ -69,7 +67,6 @@ test("a refusal blocks its capability for that target until the component is exc
     expect(recovered.stdout).not.toContain("blocked");
     expect(await exists(".agents", "skills", "review", "SKILL.md")).toBe(true);
     expect(await exists(".agents", "skills", "background")).toBe(false);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(true);
     expect(await readText(path.join(scope.cwd, ".codex", "config.toml"))).toContain("alpha-server");
   } finally {
     await cleanup(scope);
@@ -112,7 +109,6 @@ test("the exclude recovery a refusal names unblocks the capability", async () =>
     expect(await exists(".agents", "skills", "background")).toBe(false);
     expect(await exists(".claude", "skills", "background")).toBe(false);
     expect(await exists(".claude", "skills", "review", "SKILL.md")).toBe(true);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(true);
     expect(await readText(path.join(scope.cwd, ".codex", "config.toml"))).toContain("alpha-server");
     expect(await readText(path.join(scope.agentsDir, "capabilities.lock"))).toContain("background");
   } finally {
@@ -141,11 +137,9 @@ test("the except recovery a refusal names keeps the capability off that target",
     expect(result.exitCode).toBe(0);
     expect(await exists(".claude", "skills", "background", "SKILL.md")).toBe(true);
     expect(await exists(".claude", "agents", "alpha-helper.md")).toBe(true);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(false);
-    expect(await exists(".codex", "agents", "beta-helper.md")).toBe(true);
-    expect(await readText(path.join(scope.cwd, ".codex", "config.toml"))).not.toContain(
-      "alpha-server",
-    );
+    const config = await readText(path.join(scope.cwd, ".codex", "config.toml"));
+    expect(config).toContain("beta-server");
+    expect(config).not.toContain("alpha-server");
   } finally {
     await cleanup(scope);
   }
@@ -173,7 +167,6 @@ test("a capability that gains a refused skill keeps its earlier output for that 
     const codexFiles = [
       [".agents", "skills", "review", "SKILL.md"],
       [".agents", "skills", "old", "SKILL.md"],
-      [".codex", "agents", "alpha-helper.md"],
       [".codex", "config.toml"],
       [".codex", ".acf-managed.json"],
       [".agents", ".acf-managed.json"],
@@ -185,7 +178,7 @@ test("a capability that gains a refused skill keeps its earlier output for that 
     await rm(path.join(alpha, "skills", "old"), { recursive: true });
     await writeText(
       path.join(alpha, "agents", "alpha-helper.md"),
-      "---\nname: alpha-helper\ndescription: Helper alpha-cap\n---\nChanged help.\n",
+      "---\nname: alpha-helper\ndescription: Helper alpha-cap\nonly: [claude, opencode]\n---\nChanged help.\n",
     );
     const blocked = await runCaplet(scope, ["update", ...args.slice(1), "--yes"]);
 
