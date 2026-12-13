@@ -72,14 +72,19 @@ semantics.
 
 ## Facet families
 
-| Family       | Source                                                        | Notes                                                            |
-| ------------ | ------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Skill        | `skills/<name>/SKILL.md`                                      | Directory form only.                                             |
-| Agent        | `agents/<name>.md` or `agents/<name>/AGENT.md`                | `mode: primary \| subagent \| all`, `model: inherit`.            |
-| Command      | `commands/<name>.md` or `commands/<name>/COMMAND.md`          | Ordered `arguments: []`, symbolic `agent`.                       |
-| Instruction  | `instructions/<name>.md` or `instructions/<name>/INSTRUCTION.md` | `activation: always` or `activation.when.<triggerName>`.       |
-| Hook         | `hooks/hooks.yml`                                             | Keyed by canonical hook type.                                    |
-| MCP          | `mcp/mcp.yml`                                                 | `transport: stdio \| http \| sse`.                               |
+| Family      | Source                                                           | Notes                                                  | Written for (caplet 0.1.0)                    |
+| ----------- | ---------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
+| Skill       | `skills/<name>/SKILL.md`                                         | Directory form only.                                   | All targets                                   |
+| Agent       | `agents/<name>.md` or `agents/<name>/AGENT.md`                   | `mode: primary \| subagent \| all`, `model: inherit`. | Claude, OpenCode                              |
+| Command     | `commands/<name>.md` or `commands/<name>/COMMAND.md`             | Ordered `arguments: []`, symbolic `agent`.             | Claude, OpenCode                              |
+| Instruction | `instructions/<name>.md` or `instructions/<name>/INSTRUCTION.md` | `activation: always` or `activation.when.<triggerName>`. | Claude (`always`), Cursor (`file_context`) |
+| Hook        | `hooks/hooks.yml`                                                | Keyed by canonical hook type.                          | None ([refused](#hooks-in-one-paragraph))     |
+| MCP         | `mcp/mcp.yml`                                                    | `transport: stdio \| http \| sse`.                     | All targets                                   |
+
+On any other target the component is refused with `acf.support.refused`,
+like a hook: caplet writes no file the host would not read, and the
+capability is blocked there until you exclude the component or the target
+(SPEC.md §22.4).
 
 All Markdown-backed facets require frontmatter `name` and `description`.
 `name` matches the discovered file/directory basename and is a slug
@@ -347,6 +352,10 @@ plugin, enabled or disabled, and leaves any you edited in place with an
   Codex, Cursor, OpenCode, and Pi. Exclude the hooks or the host to install
   the rest.
 - [ACF hooks are refused on every target in 0.1.0](#hooks-in-one-paragraph).
+- Agents, commands, and instructions are refused where no host reads what
+  caplet would write: Codex and Pi refuse all three, Cursor refuses all but
+  `file_context` instructions, OpenCode refuses instructions, and Claude
+  refuses triggered instructions ([facet families](#facet-families)).
 
 ## Project status
 
