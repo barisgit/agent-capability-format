@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { buildEmitPlan } from "../../src/internal/emit-plan";
 import {
@@ -10,6 +10,7 @@ import {
   makeScope,
   readText,
   runCaplet,
+  runCapletInTerminal,
   writeText,
 } from "../helpers";
 
@@ -419,6 +420,38 @@ test("a capability blocked for one shared-root reader keeps every writer off the
     );
   } finally {
     process.chdir(savedCwd);
+    await cleanup(scope);
+  }
+});
+
+test("declining the deletion prompt leaves snapshots and lock unchanged", async () => {
+  const scope = await makeScope();
+  try {
+    expect((await applyProject(scope)).exitCode).toBe(0);
+    const lock = path.join(scope.agentsDir, "capabilities.lock");
+    const snapshots = path.join(scope.agentsDir, "capabilities");
+    const beforeLock = await readText(lock);
+    const beforeSnapshots = await readdir(snapshots);
+    await writeText(
+      path.join(scope.agentsDir, "capabilities.yml"),
+      `acf: 1\ncapabilities:\n  - source: path:${path.join(scope.sourceRoot, "alpha")}\n`,
+    );
+    const args = ["apply", "--cwd", scope.cwd, "--scope", "project", "--target", "claude"];
+    const declined = await runCapletInTerminal(scope, args, "n");
+    expect(declined.output).toContain("Aborted.");
+    expect(declined.exitCode).toBe(1);
+    expect(await readText(lock)).toBe(beforeLock);
+    expect(await readdir(snapshots)).toEqual(beforeSnapshots);
+    expect(await readText(path.join(scope.cwd, ".claude", "CLAUDE.md"))).toContain("Beta guidance");
+
+    const accepted = await runCapletInTerminal(scope, args, "y");
+    expect(accepted.exitCode).toBe(0);
+    expect(await readText(lock)).not.toContain("beta-cap");
+    expect(await readdir(snapshots)).toEqual(["alpha-cap"]);
+    expect(await readText(path.join(scope.cwd, ".claude", "CLAUDE.md"))).not.toContain(
+      "Beta guidance",
+    );
+  } finally {
     await cleanup(scope);
   }
 });

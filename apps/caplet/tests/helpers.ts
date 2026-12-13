@@ -57,19 +57,7 @@ export async function runCaplet(
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    env: {
-      ...process.env,
-      HOME: scope.home,
-      USERPROFILE: scope.home,
-      CLAUDE_CONFIG_DIR: path.join(scope.home, ".claude"),
-      // Git and the hosts read XDG locations; keep them inside the test home too. The cache
-      // stays where Bun expects it, so tests that scan the home skip only `.bun/`.
-      XDG_CONFIG_HOME: path.join(scope.home, ".config"),
-      XDG_DATA_HOME: path.join(scope.home, ".local", "share"),
-      XDG_STATE_HOME: path.join(scope.home, ".local", "state"),
-      PATH: pathWithoutClaude(),
-      ...env,
-    },
+    env: capletEnv(scope, env),
   });
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(proc.stdout).text(),
@@ -77,6 +65,55 @@ export async function runCaplet(
     proc.exited,
   ]);
   return { exitCode, stdout, stderr };
+}
+
+/**
+ * Runs caplet like {@link runCaplet} but on a pseudo-terminal, typing `answer` and Enter at the
+ * first `[y/N]` prompt. `output` is everything the terminal showed, stdout and stderr together.
+ */
+export async function runCapletInTerminal(
+  scope: TestScope,
+  args: string[],
+  answer: string,
+): Promise<{ exitCode: number; output: string }> {
+  let output = "";
+  let answered = false;
+  const decoder = new TextDecoder();
+  const proc = Bun.spawn([process.execPath, scope.bin, ...args], {
+    cwd: path.resolve("../.."),
+    env: capletEnv(scope, {}),
+    terminal: {
+      data(terminal, data) {
+        output += decoder.decode(data);
+        if (!answered && output.includes("[y/N]")) {
+          answered = true;
+          terminal.write(`${answer}\r`);
+        }
+      },
+    },
+  });
+  const exitCode = await proc.exited;
+  proc.terminal?.close();
+  return { exitCode, output };
+}
+
+function capletEnv(
+  scope: TestScope,
+  env: Record<string, string>,
+): Record<string, string | undefined> {
+  return {
+    ...process.env,
+    HOME: scope.home,
+    USERPROFILE: scope.home,
+    CLAUDE_CONFIG_DIR: path.join(scope.home, ".claude"),
+    // Git and the hosts read XDG locations; keep them inside the test home too. The cache
+    // stays where Bun expects it, so tests that scan the home skip only `.bun/`.
+    XDG_CONFIG_HOME: path.join(scope.home, ".config"),
+    XDG_DATA_HOME: path.join(scope.home, ".local", "share"),
+    XDG_STATE_HOME: path.join(scope.home, ".local", "state"),
+    PATH: pathWithoutClaude(),
+    ...env,
+  };
 }
 
 export async function fetchProject(scope: TestScope): Promise<void> {

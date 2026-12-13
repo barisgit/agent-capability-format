@@ -91,12 +91,17 @@ function isCommandError(error: unknown): error is CommandError {
   );
 }
 
+/** Whether {@link confirm} can ask anyone: stdin and stdout are both a terminal. */
+export function canPrompt(): boolean {
+  return process.stdin.isTTY === true && process.stdout.isTTY === true;
+}
+
 /**
  * Asks a yes/no question on the terminal; anything but `y`/`yes` is no. Without an interactive
  * stdin and stdout there is nobody to ask, so the answer is yes.
  */
 export async function confirm(question: string): Promise<boolean> {
-  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) return true;
+  if (!canPrompt()) return true;
   return await new Promise((resolve) => {
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
     prompt.question(`${question} [y/N] `, (answer) => {

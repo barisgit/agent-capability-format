@@ -1,4 +1,4 @@
-import type { Diagnostic, ExecutableChange } from "@caplet/core";
+import type { Diagnostic, ExecutableChange, ExecutableComponent } from "@caplet/core";
 import { type ArgsDef, defineCommand } from "citty";
 import {
   appliedCounts,
@@ -13,7 +13,7 @@ import { applyEmitPlan } from "../internal/apply-plan.js";
 import { readQuiet, readVerbose, readYes } from "../internal/args.js";
 import { previewedDiffs } from "../internal/claude-gates.js";
 import { type ClaudeReport, previewClaude } from "../internal/claude-host-flow.js";
-import { confirm, runCommandSafely } from "../internal/command.js";
+import { canPrompt, confirm, runCommandSafely } from "../internal/command.js";
 import { buildEmitPlan } from "../internal/emit-plan.js";
 import {
   fetchScopes,
@@ -52,25 +52,17 @@ export const applyCommand = defineCommand({
 async function applyManifests(args: Record<string, unknown>): Promise<void> {
   const json = readJson(args);
   const dryRun = args["dry-run"] === true;
-  const frozen = args.frozen === true;
   const installed = await installedExecutables(args);
-  const { plan, diagnostics } = await planApply(args, dryRun, frozen);
+  // A plan that may ask before deleting is first built from a disposable resolution, so a
+  // declined prompt leaves the installed snapshots and the lock as they were.
+  let asks = !dryRun && !json && !readYes(args) && canPrompt();
+  let { run, blocking, preview } = await prepareRun(args, installed, dryRun || asks);
+  if (asks && (blocking !== 0 || deletionCount(run.view) === 0)) {
+    asks = false;
+    ({ run, blocking, preview } = await prepareRun(args, installed, false));
+  }
+  const { plan, diagnostics, view } = run;
   if (!json) printDiagnostics(diagnostics, args);
-  const frozenStale = frozen && diagnostics.some((d) => d.code.startsWith("acf.lock."));
-  const blocking = frozenStale ? 3 : blockingExitCode(diagnostics, args);
-  // A dry run shows the changes as apply will make them once the host has run.
-  const preview = dryRun && blocking === 0 ? await previewClaude(plan) : undefined;
-  const view = buildPlanView(previewedDiffs(plan, preview), { verbose: readVerbose(args) });
-  const run: ApplyRun = {
-    args,
-    json,
-    out: reporter(args),
-    plan,
-    diagnostics,
-    view,
-    executables: plannedExecutableChanges(installed, plan),
-    reach: await collectReach(plan),
-  };
   if (blocking !== 0) {
     if (json) printJson("apply", false, diagnostics, envelope(run, undefined));
     else {
@@ -92,7 +84,70 @@ async function applyManifests(args: Record<string, unknown>): Promise<void> {
     run.out.executables(run.executables);
   }
   if (dryRun) reportDryRun(run, preview);
-  else if (await deletionsConfirmed(run)) await applyAndReport(run);
+  else if (!(await deletionsConfirmed(run))) return;
+  else if (!asks) await applyAndReport(run);
+  else await applyConfirmed(run, await prepareRun(args, installed, false));
+}
+
+/**
+ * Plans the selected scopes and targets. A `disposable` plan resolves without changing the
+ * installed snapshots or the lock; a dry run previews the Claude host commands as well.
+ */
+async function prepareRun(
+  args: Record<string, unknown>,
+  installed: ExecutableComponent[],
+  disposable: boolean,
+): Promise<{ run: ApplyRun; blocking: number; preview: ClaudeReport | undefined }> {
+  const frozen = args.frozen === true;
+  const { plan, diagnostics } = await planApply(args, disposable, frozen);
+  const frozenStale = frozen && diagnostics.some((d) => d.code.startsWith("acf.lock."));
+  const blocking = frozenStale ? 3 : blockingExitCode(diagnostics, args);
+  // A dry run shows the changes as apply will make them once the host has run.
+  const dryRun = args["dry-run"] === true;
+  const preview = dryRun && blocking === 0 ? await previewClaude(plan) : undefined;
+  const view = buildPlanView(previewedDiffs(plan, preview), { verbose: readVerbose(args) });
+  const run: ApplyRun = {
+    args,
+    json: readJson(args),
+    out: reporter(args),
+    plan,
+    diagnostics,
+    view,
+    executables: plannedExecutableChanges(installed, plan),
+    reach: await collectReach(plan),
+  };
+  return { run, blocking, preview };
+}
+
+/**
+ * Applies the plan resolved for real after the user confirmed the disposable one, unless it
+ * now deletes a file the confirmed plan did not, such as after a source changed meanwhile.
+ */
+async function applyConfirmed(
+  confirmed: ApplyRun,
+  { run, blocking }: { run: ApplyRun; blocking: number },
+): Promise<void> {
+  const accepted = new Set(deletions(confirmed.view));
+  if (blocking !== 0 || deletions(run.view).some((change) => !accepted.has(change))) {
+    printDiagnostics(run.diagnostics, run.args);
+    run.out.failure(
+      "The plan changed after confirmation; nothing was applied. Run caplet apply again.",
+    );
+    process.exitCode = blocking === 0 ? 1 : blocking;
+    return;
+  }
+  await applyAndReport(run);
+}
+
+/** The deletions a plan shows, one key per scope, target and path. */
+function deletions(view: PlanView): string[] {
+  return view.changes
+    .filter((change) => change.action === "delete")
+    .map((change) => `${change.scope}\u0000${change.target}\u0000${change.path}`);
+}
+
+function deletionCount(view: PlanView): number {
+  return view.totals.reduce((sum, item) => sum + item.delete, 0);
 }
 
 /** What every outcome of one `caplet apply` reports once the plan is built. */
@@ -110,16 +165,17 @@ type ApplyRun = {
 
 /**
  * Fetches sources and plans them, including locked restores for frozen previews. Offline
- * runs validate snapshot availability without fetching. Dry runs discard disposable resolution.
+ * runs validate snapshot availability without fetching. A disposable plan discards its
+ * resolution.
  */
 async function planApply(
   args: Record<string, unknown>,
-  dryRun: boolean,
+  disposable: boolean,
   frozen: boolean,
 ): Promise<{ plan: EmitPlan; diagnostics: Diagnostic[] }> {
   const fetched = await fetchScopes(args, args.offline === true ? "never" : "auto", undefined, {
     frozen,
-    ...(dryRun ? { updateLock: false } : {}),
+    ...(disposable ? { updateLock: false } : {}),
   });
   const previews = fetched.scopes.flatMap((scopeRoot, index) => {
     const result = fetched.results[index];
@@ -128,7 +184,7 @@ async function planApply(
   try {
     const plan = await buildEmitPlan(
       args,
-      dryRun
+      disposable
         ? {
             locks: new Map(previews.map((item) => [item.scopeRoot.scope, item.result.lockfile])),
             capabilitiesDirs: new Map(
@@ -212,7 +268,7 @@ function reportDryRun(run: ApplyRun, claude: ClaudeReport | undefined): void {
  * Declining prints `Aborted.` and exits 1.
  */
 async function deletionsConfirmed(run: ApplyRun): Promise<boolean> {
-  const deletions = run.view.totals.reduce((sum, item) => sum + item.delete, 0);
+  const deletions = deletionCount(run.view);
   if (deletions === 0 || run.json || readYes(run.args)) return true;
   const proceed = await confirm(
     `This plan deletes ${deletions} ${deletions === 1 ? "file" : "files"}. Continue?`,

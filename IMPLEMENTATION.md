@@ -2919,7 +2919,8 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   `--frozen`
   exits 3 without fetching or writing when the lockfile is stale. A plan
   that deletes files asks for confirmation on a TTY unless `--yes` or
-  `--json` is set. Removing a capability's regions from a shared file (a
+  `--json` is set; that plan comes from a disposable resolution, so the
+  snapshots and lock change only after the user accepts. Removing a capability's regions from a shared file (a
   JSON key, a marker block) is an update; only removing a whole owned file
   is a delete.
 
