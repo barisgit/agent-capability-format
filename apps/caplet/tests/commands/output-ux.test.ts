@@ -104,6 +104,10 @@ test("diagnostics separate the code, message, and recovery context", async () =>
 test("diagnostics keep a leading target id or file name as written", async () => {
   const scope = await makeScope();
   try {
+    await writeText(
+      path.join(scope.sourceRoot, "alpha", "commands", "fix.md"),
+      "---\nname: fix\ndescription: Fix\nonly: [opencode]\n---\nFix it.\n",
+    );
     await runCaplet(scope, ["update", "--no-apply", "--cwd", scope.cwd, "--scope", "project"]);
     const result = await runCaplet(scope, [
       "apply",
@@ -114,8 +118,8 @@ test("diagnostics keep a leading target id or file name as written", async () =>
       "project",
     ]);
 
-    expect(result.stdout + result.stderr).toContain("warn cursor does not natively support agent");
-    expect(result.stdout + result.stderr).not.toContain("Cursor does");
+    expect(result.stdout + result.stderr).toContain("warn opencode only partially supports");
+    expect(result.stdout + result.stderr).not.toContain("Opencode only");
   } finally {
     await cleanup(scope);
   }
@@ -250,7 +254,7 @@ test("add confirms the source and manifest it changed", async () => {
     );
     await writeText(
       `${scope.sourceRoot}/gamma/instructions/gamma-always.md`,
-      "---\nname: gamma-always\ndescription: G\nactivation: always\n---\nGamma.\n",
+      "---\nname: gamma-always\ndescription: G\nactivation: always\nonly: [claude]\n---\nGamma.\n",
     );
     const result = await runCaplet(scope, [
       "add",

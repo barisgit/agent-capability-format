@@ -36,7 +36,7 @@ async function writeMinimalCapability(root: string, name: string): Promise<void>
   );
   await writeText(
     path.join(root, "instructions", "always.md"),
-    `---\nname: always\ndescription: Always ${name}\nactivation: always\n---\n${name} guidance\n`,
+    `---\nname: always\ndescription: Always ${name}\nactivation: always\nonly: [claude]\n---\n${name} guidance\n`,
   );
 }
 

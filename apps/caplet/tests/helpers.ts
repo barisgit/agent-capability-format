@@ -160,6 +160,10 @@ export async function writeText(filePath: string, text: string): Promise<void> {
   await writeFile(filePath, text, "utf8");
 }
 
+/**
+ * Writes a capability whose agent and instruction are limited to the targets that read them
+ * (SPEC.md §22.4), so it installs on every target without a refusal.
+ */
 async function writeCapability(
   root: string,
   name: string,
@@ -177,7 +181,7 @@ async function writeCapability(
   const instructionName = name === "alpha-cap" ? "always" : `${name}-always`;
   await writeFile(
     path.join(root, "instructions", `${instructionName}.md`),
-    `---\nname: ${instructionName}\ndescription: Always ${name}\nactivation: always\n---\n${instruction}\n`,
+    `---\nname: ${instructionName}\ndescription: Always ${name}\nactivation: always\nonly: [claude]\n---\n${instruction}\n`,
     "utf8",
   );
   await writeFile(
@@ -188,7 +192,7 @@ async function writeCapability(
   const helperName = `${name.replaceAll("-cap", "")}-helper`;
   await writeFile(
     path.join(root, "agents", `${helperName}.md`),
-    `---\nname: ${helperName}\ndescription: Helper ${name}\n---\nHelp for ${name}.\n`,
+    `---\nname: ${helperName}\ndescription: Helper ${name}\nonly: [claude, opencode]\n---\nHelp for ${name}.\n`,
     "utf8",
   );
 }

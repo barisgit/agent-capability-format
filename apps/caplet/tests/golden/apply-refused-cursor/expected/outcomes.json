@@ -1,0 +1,32 @@
+[
+  {
+    "capability": "alpha-cap",
+    "target": "cursor",
+    "family": "agent",
+    "component": "alpha-helper",
+    "outcome": "blocked",
+    "source": "agent.definition",
+    "consequence": "agent alpha-helper is not installed for cursor",
+    "recovery": "exclude: { agents: [alpha-helper] } or except: [cursor]",
+    "scope": "project"
+  },
+  {
+    "capability": "alpha-cap",
+    "target": "cursor",
+    "family": "mcp",
+    "component": "alpha-server",
+    "outcome": "blocked",
+    "source": "agent alpha-helper",
+    "consequence": "capability alpha-cap is not installed for cursor",
+    "recovery": "exclude: { agents: [alpha-helper] } or except: [cursor]",
+    "scope": "project"
+  },
+  {
+    "capability": "beta-cap",
+    "target": "cursor",
+    "family": "mcp",
+    "component": "beta-server",
+    "outcome": "native",
+    "scope": "project"
+  }
+]

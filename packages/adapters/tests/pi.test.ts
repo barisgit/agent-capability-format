@@ -3,35 +3,19 @@ import path from "node:path";
 import { piAdapter } from "../src";
 import {
   byPath,
-  codes,
   emitFixture,
   emitInput,
   fixtureRoot,
   parseJsonDiff,
   readFixtureCapability,
+  refusedSources,
 } from "./util/capability";
 import { makeInMemoryFs } from "./util/in-memory-fs";
 
-test("pi refuses hooks, emits other families and diagnoses partial triggers", async () => {
+test("pi emits skills and MCP but refuses agents, commands, instructions and hooks", async () => {
   const result = await emitFixture(piAdapter, ".pi", {
     [path.join(fixtureRoot, "skills/review/checklist.md")]: "# Review checklist\n",
   });
-  const got = codes(result);
-  expect(got).not.toContain("acf.adapter.facet-unsupported");
-  expect(got).toContain("acf.adapter.trigger-unsupported");
-  expect(
-    result.diagnostics.some(
-      (diag) =>
-        diag.code === "acf.adapter.trigger-unsupported" &&
-        diag.message.includes("operation_result"),
-    ),
-  ).toBe(true);
-  expect(
-    result.diagnostics.some(
-      (diag) =>
-        diag.code === "acf.adapter.trigger-unsupported" && diag.message.includes("file_context"),
-    ),
-  ).toBe(true);
   expect(byPath(result.diffs, ".agents/skills/research/SKILL.md")).toBeDefined();
   expect(byPath(result.diffs, ".agents/skills/review/checklist.md")).toBeDefined();
   expect(
@@ -42,12 +26,17 @@ test("pi refuses hooks, emits other families and diagnoses partial triggers", as
   expect(result.diffs.some((diff) => diff.path.endsWith(".pi/skills/research/SKILL.md"))).toBe(
     false,
   );
-  expect(byPath(result.diffs, ".pi/agents/reviewer.md")).toBeDefined();
-  expect(byPath(result.diffs, ".pi/commands/fix.md")).toBeDefined();
-  expect(byPath(result.diffs, ".pi/.acf/instructions/test-cap/always.md").after).toContain(
-    "Always prefer small",
+  expect(result.diffs.some((diff) => /\.pi\/(agents|commands|\.acf)\//.test(diff.path))).toBe(
+    false,
   );
-  expect(got).toContain("acf.support.refused");
+  expect(refusedSources(result)).toEqual([
+    "agent.definition",
+    "command.definition",
+    "instruction.activation=always",
+    "instruction.when.operation_result",
+    "instruction.when.file_context",
+    "hook.run",
+  ]);
   expect(result.diffs.some((diff) => diff.path.endsWith("settings.json"))).toBe(false);
   expect(parseJsonDiff(byPath(result.diffs, ".pi/mcp.json")).mcpServers).toBeDefined();
 });

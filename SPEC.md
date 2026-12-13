@@ -1897,9 +1897,9 @@ codes stable across versions.
 
 ### 14.3 Support table, refusal, and lossiness
 
-The target registry declares support for skills, MCP servers, ACF hook runs,
-and package metadata per core field or value condition, per target, and per carrier,
-as one of:
+The target registry declares support for skills, agents, commands,
+instructions, MCP servers, ACF hook runs, and package metadata per core field
+or value condition, per target, and per carrier, as one of:
 
 - **native** — with the native spelling, location, and any value-domain
   condition under which the mapping is exact;
@@ -1910,10 +1910,13 @@ as one of:
 Each cell cites its evidence as `documented` or `verified` (with the host
 version tested). A cell for a `restricting` or `functional` field whose host
 behavior is unknown is a refusal until evidence exists. Diagnostics and
-documentation tables are derived from the cells. Family-level support
-levels (`full`, `partial`, `none`) apply to agents, commands, and
-instructions. The legacy hook family flag is `none` in caplet 0.1.0;
-the functional `hook.run` field table governs ACF hook refusals (§22.3).
+documentation tables are derived from the cells. A cell is native only
+where the host reads the file the writer produces; writing a file no host
+reads is not support. Family-level support levels (`full`, `partial`,
+`none`) summarize agents, commands, and instructions and never decide
+emission. The legacy hook family flag is `none` in caplet 0.1.0; the
+functional `hook.run` field table governs ACF hook refusals (§22.3), and
+the agent, command, and instruction table governs theirs (§22.4).
 
 Every core field, distinct value condition, and known native key has one
 safety class; a native key value with a distinct effect, such as Codex MCP
@@ -2809,10 +2812,11 @@ target:
 
 - target id (slug);
 - carriers (§22.8) and the default carrier;
-- support cells per field, value condition, and carrier for skills, MCP
-  servers, ACF hook runs, and package metadata (§14.3), and a support level
-  per family for agents, commands, and instructions (the legacy hook flag
-  remains `none` while hook runs are refused);
+- support cells per field, value condition, and carrier for skills, agents,
+  commands, instructions, MCP servers, ACF hook runs, and package metadata
+  (§14.3), and a summary support level per family for agents, commands, and
+  instructions (the legacy hook flag remains `none` while hook runs are
+  refused);
 - the safety class of each core field and known native key;
 - per-family extension schema;
 - canonical-to-native mapping tables for hook events and instruction
@@ -2901,24 +2905,37 @@ writer delivery is deferred to `claude-loose-hooks-repair` and the Codex
 hooks backlog item; the registry's legacy event mappings are not evidence
 of working support.
 
-### 22.4 Instruction trigger support
+### 22.4 Agent, command, and instruction support
 
-Instruction trigger support is summarized as one of:
+Each agent, command, and instruction is written only where its functional
+field is native: the host reads the file at the path caplet writes. Every
+other cell is refused with `acf.support.refused`, a blocked outcome, and
+recovery, and nothing of the component is written. Like a hook refusal, it
+blocks the capability on that target. Each instruction trigger is its own
+field; an instruction is refused when any of its triggers is.
 
-- `full` — host supports the trigger semantics natively.
-- `partial` — host supports a subset; the adapter MUST emit a `lossy`
-  diagnostic detailing the gap.
-- `none` — host has no equivalent; the adapter MAY fall back to
-  always-on or skip the instruction with a `lossy` diagnostic.
+The caplet 0.1.0 field-support table (Claude plugin carries none of these
+families, so it uses the loose column, §22.8):
 
-`acf: 1` adapter support (informative):
+| Field (functional) | Claude | Codex | Cursor | OpenCode | Pi |
+| --- | --- | --- | --- | --- | --- |
+| `agent.definition` | native `agents/<name>.md` | refused | refused | native `agents/<name>.md` | refused |
+| `command.definition` | native `commands/<name>.md` | refused | refused | native `commands/<name>.md` | refused |
+| `instruction.activation=always` | native, marked block in `CLAUDE.md` | refused | refused | refused | refused |
+| `instruction.when.file_context` | refused | refused | native `rules/<capability>__<name>.mdc` with `globs` | refused | refused |
+| `instruction.when.assistant_output`, `.operation_input`, `.operation_result` | refused | refused | refused | refused | refused |
 
-| Trigger              | Claude  | Codex   | OpenCode | Cursor  | Pi      |
-| -------------------- | ------- | ------- | -------- | ------- | ------- |
-| `assistant_output`   | partial | partial | partial  | none    | full    |
-| `operation_input`    | full    | full    | full     | none    | full    |
-| `operation_result`   | partial | partial | partial  | none    | partial |
-| `file_context`       | full    | full    | partial  | partial | partial |
+Codex reads custom agents only as TOML (`.codex/agents/*.toml`) and custom
+prompts only from `~/.codex/prompts/`; Pi has no native agents and reads
+prompt templates from `prompts/`; Cursor's `.cursor/agents/` and
+`alwaysApply` rules have no caplet writer and its loose command path is
+undocumented; Claude reads file-scoped rules from `.claude/rules/` with
+`paths`, which caplet does not write. No host reads `.acf/instructions/`,
+so caplet writes no instruction there. OpenCode commands are reported
+`lossy` (`acf.adapter.facet-unsupported`, `changed-behavior`) because
+argument placeholders are not translated, and Cursor `file_context` rules
+are reported `lossy` (`acf.adapter.trigger-unsupported`) because trigger
+`scope`, `repeat`, and `interrupt` are not carried.
 
 ### 22.5 MCP install location
 
@@ -3006,8 +3023,9 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
   or facet family they cannot fully honor. Restricting and functional gaps
   require `acf.support.refused`; only permitted degradations use the listed
   `lossy` diagnostics (`acf.adapter.*`, `acf.lossy.*`). Adapters MUST apply
-  the support cells of §14.3 to skills, MCP servers, ACF hook runs, and
-  package metadata, refusing where a cell refuses.
+  the support cells of §14.3 to skills, agents, commands, instructions,
+  MCP servers, ACF hook runs, and package metadata, refusing where a cell
+  refuses.
 
 ### 22.8 Carriers and the Claude plugin carrier
 

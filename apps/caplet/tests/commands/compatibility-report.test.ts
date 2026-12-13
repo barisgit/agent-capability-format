@@ -196,12 +196,17 @@ describe("caplet apply --dry-run compatibility report", () => {
     );
   });
 
-  test("components Cursor cannot carry are listed as omitted", async () => {
-    const result = await dryRun("cursor");
-    expect(result.stdout).toContain(" / cursor - omitted: ");
+  test("a component Cursor does not read blocks its capability there", async () => {
+    await writeText(
+      path.join(scope.sourceRoot, "alpha", "agents", "alpha-helper.md"),
+      "---\nname: alpha-helper\ndescription: Helper alpha-cap\n---\nHelp.\n",
+    );
+    const result = await dryRun("cursor", 2);
+    expect(result.stdout).toContain("alpha-helper (alpha-cap) / cursor - blocked: ");
+    expect(result.stdout).not.toContain("agents/");
     await assertGoldenTree(
       treeFromFiles({ "stdout.txt": result.stdout, "outcomes.json": result.outcomes }),
-      goldenCase(testsDir, "apply-omitted-cursor").expected,
+      goldenCase(testsDir, "apply-refused-cursor").expected,
     );
   });
 });
