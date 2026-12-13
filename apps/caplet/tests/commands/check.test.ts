@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { applyProject, cleanup, fetchProject, makeScope, runCaplet, writeText } from "../helpers";
 
@@ -122,6 +122,43 @@ test("caplet check --frozen reads a relative path source from the manifest direc
 
     expect(result.stdout + result.stderr).not.toContain("acf.lock.");
     expect(result.exitCode).toBe(1);
+  } finally {
+    await cleanup(scope);
+  }
+});
+
+test("check fails when a locked snapshot is missing instead of validating nothing", async () => {
+  const scope = await makeScope();
+  try {
+    await fetchProject(scope);
+    await rm(path.join(scope.agentsDir, "capabilities"), { recursive: true });
+    const result = await runCaplet(scope, [
+      "check",
+      "--frozen",
+      "--strict",
+      "--json",
+      "--cwd",
+      scope.cwd,
+      "--scope",
+      "project",
+      "--target",
+      "codex",
+    ]);
+    expect(result.exitCode).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ok: false,
+      result: "invalid",
+      diagnostics: expect.arrayContaining([
+        expect.objectContaining({
+          code: "acf.lock.snapshot-missing",
+          capability: { name: "alpha-cap" },
+        }),
+        expect.objectContaining({
+          code: "acf.lock.snapshot-missing",
+          capability: { name: "beta-cap" },
+        }),
+      ]),
+    });
   } finally {
     await cleanup(scope);
   }

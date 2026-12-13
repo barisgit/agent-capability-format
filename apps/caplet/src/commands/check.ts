@@ -6,7 +6,12 @@ import {
   resolveScopeCapabilities,
   type ScopeRoot,
 } from "@caplet/core";
-import { detectLockDrift, readCapabilitiesYml, readLockfile } from "@caplet/installer";
+import {
+  detectLockDrift,
+  readCapabilitiesYml,
+  readLockfile,
+  snapshotMissingDiagnostics,
+} from "@caplet/installer";
 import { type ArgsDef, defineCommand } from "citty";
 import { readCwd, readScope } from "../internal/args.js";
 import { runCommandSafely } from "../internal/command.js";
@@ -105,7 +110,10 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
   }
 }
 
-/** Collects input diagnostics before emission planning; an invalid lock skips only its scope. */
+/**
+ * Collects input diagnostics before emission planning; an invalid lock or a missing locked
+ * snapshot skips only its scope.
+ */
 async function validateScopes(scopeRoots: ScopeRoot[]): Promise<{
   diagnostics: Diagnostic[];
   lockDiagnostics: Diagnostic[];
@@ -128,6 +136,16 @@ async function validateScopes(scopeRoots: ScopeRoot[]): Promise<{
     lockDiagnostics.push(
       ...detectLockDrift(manifest.value, lock, path.dirname(scopeRoot.manifestPath)),
     );
+    // Snapshots the lock records but that are gone resolve as no capabilities, which would
+    // validate nothing and pass; report them and skip resolving the scope.
+    const missing: Diagnostic[] = [];
+    for (const entry of lock?.entries ?? []) {
+      missing.push(...(await snapshotMissingDiagnostics(entry, scopeRoot.capabilitiesDir)));
+    }
+    if (missing.length > 0) {
+      diagnostics.push(...missing);
+      continue;
+    }
     const resolved = await resolveScopeCapabilities(scopeRoot);
     diagnostics.push(...resolved.diagnostics);
     capabilityCount += resolved.capabilities.length;

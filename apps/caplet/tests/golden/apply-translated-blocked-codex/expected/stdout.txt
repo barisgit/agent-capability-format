@@ -1,33 +1,31 @@
 Compatibility
   background (beta-cap) / codex - blocked: skill background is not installed for codex (skill.invocation.user=false). Recovery: exclude: { skills: [background] } or except: [codex]
+  beta-server (beta-cap) / codex - blocked: capability beta-cap is not installed for codex (skill background, MCP server events). Recovery: exclude: { skills: [background], mcp: [events] } or except: [codex]
   events (beta-cap) / codex - blocked: MCP server events is not installed for codex (mcp.transport=sse). Recovery: exclude: { mcp: [events] } or except: [codex]
-  beta-helper, beta-cap-always, beta-server (beta-cap) / codex - blocked: capability beta-cap is not installed for codex (skill background, MCP server events). Recovery: exclude: { skills: [background], mcp: [events] } or except: [codex]
   alpha-server (alpha-cap) / codex - translated: ${ACF_CAPABILITY_DIR} becomes the absolute path of the installed capability directory (mcp.command=${ACF_CAPABILITY_DIR})
-  codex - native: 1 skill, 1 agent, 1 instruction
+  codex - native: 1 skill
   codex - dropped: targets.claude.native.when_to_use (review (alpha-cap))
 
-Plan: 7 changes
+Plan: 5 changes
 
 project  .
   canonical  .agents
     + skills/review/SKILL.md           alpha-cap
     + managed notices         2 files  alpha-cap
   codex  .codex
-    + .acf/instructions/alpha-cap/always.md    alpha-cap
-    + agents/alpha-helper.md                   alpha-cap
-    + config.toml                              alpha-cap
+    + config.toml        alpha-cap
     + managed notices
 
   SCOPE    TARGET     CREATE  UPDATE  DELETE
   project  canonical       3       -       -
-  project  codex           4       -       -
+  project  codex           2       -       -
 
-+ 7 create  ~ 0 update  - 0 delete
++ 5 create  ~ 0 update  - 0 delete
 
 Executable changes
   codex
     + MCP server alpha-server: ${ACF_CAPABILITY_DIR}/bin/server  alpha-cap
 
-warn Dry run: 7 changes not applied
+warn Dry run: 5 changes not applied
 targets
     project  (nothing managed yet)

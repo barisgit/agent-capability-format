@@ -21,7 +21,7 @@ import {
   recordsFromLock,
   restoreMismatches,
   restoreOnlyMissing,
-  unusableSnapshots,
+  snapshotMissingDiagnostics,
 } from "./locked-snapshots.js";
 import {
   type CapabilitiesLock,
@@ -34,7 +34,7 @@ import {
   sourceString,
   writeLockfile,
 } from "./lockfile.js";
-import { type CapabilityRecord, capabilityPath, materializeFetched } from "./materialize.js";
+import { type CapabilityRecord, materializeFetched } from "./materialize.js";
 import { commitStagedRecords, unownedSnapshotDiagnostics } from "./snapshot-transaction.js";
 
 /** What {@link resolveCapabilities} reconciles and how far it may go. */
@@ -264,15 +264,8 @@ async function resolveEntry(context: ResolveContext, paired: PairedEntry): Promi
     };
   }
   if (!(await fetchNeeded(context, paired))) {
-    const missing =
-      locked !== undefined ? await unusableSnapshots(locked, capabilitiesDir) : new Set<string>();
-    const diagnostics: Diagnostic[] = [...missing].map((name) => ({
-      severity: "error",
-      code: "acf.lock.snapshot-missing",
-      capability: { name },
-      path: capabilityPath(capabilitiesDir, name),
-      message: `capability ${name}: locked snapshot is missing, unreadable or unusable; delete an unusable snapshot and run \`caplet apply\` to restore it; existing outputs are preserved`,
-    }));
+    const diagnostics =
+      locked !== undefined ? await snapshotMissingDiagnostics(locked, capabilitiesDir) : [];
     return {
       records: locked === undefined ? [] : recordsFromLock(entry, locked, capabilitiesDir),
       lockEntry: locked === undefined ? undefined : withSelection(locked, entry),

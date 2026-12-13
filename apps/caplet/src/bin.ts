@@ -8,7 +8,13 @@ import {
   reportCommandFailure,
 } from "./internal/command.js";
 import { CAPLET_VERSION } from "./internal/json.js";
-import { commandSpec, unknownFlagError, wantsJson } from "./internal/spec.js";
+import {
+  commandFirst,
+  commandSpec,
+  missingValueError,
+  unknownFlagError,
+  wantsJson,
+} from "./internal/spec.js";
 
 // Losing an output reader must not interrupt mutations, rollback or cleanup, or mask failure.
 for (const stream of [process.stdout, process.stderr]) {
@@ -28,15 +34,16 @@ for (const stream of [process.stdout, process.stderr]) {
 }
 
 const rawArgs = process.argv.slice(2);
-const first = rawArgs[0];
+const ordered = commandFirst(rawArgs);
+const first = ordered[0];
 const hasCommand = first !== undefined && !first.startsWith("-");
 if (rawArgs.includes("--version") || rawArgs.includes("-V")) {
   process.stdout.write(`${CAPLET_VERSION}\n`);
   process.exit(0);
 }
 const wantsHelp = rawArgs.includes("--help") || rawArgs.includes("-h");
-const base = hasCommand || wantsHelp ? rawArgs : ["status", ...rawArgs];
-const argv = rewriteAlias(first === "help" ? rawArgs.slice(1).concat("--help") : base);
+const base = hasCommand || wantsHelp ? ordered : ["status", ...rawArgs];
+const argv = rewriteAlias(first === "help" ? commandFirst([...ordered.slice(1), "--help"]) : base);
 const command = argv[0]?.startsWith("-") ? undefined : argv[0];
 if (argv.includes("--help") || argv.includes("-h")) {
   const help = command === undefined ? renderRootHelp() : renderCommandHelp(command);
@@ -67,7 +74,7 @@ if (command !== undefined && commandSpec(command) === undefined) {
   const hint = replacement === undefined ? "" : ` — use ${replacement} instead`;
   usageFailure(`unknown command: ${command}${hint}`, "See caplet --help for available commands.");
 }
-const flagError = unknownFlagError(command, commandArgs);
+const flagError = unknownFlagError(command, commandArgs) ?? missingValueError(command, commandArgs);
 if (flagError !== undefined) usageFailure(flagError, `See ${helpTarget} for available flags.`);
 try {
   await runCommand(rootCommand, { rawArgs: argv });

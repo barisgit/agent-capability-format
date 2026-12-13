@@ -57,16 +57,16 @@ export const targets = defineTargets([
         session_start: ["SessionStart"],
         user_prompt_submit: ["UserPromptSubmit"],
         pre_tool: ["PreToolUse"],
-        permission_request: ["PreToolUse"],
+        permission_request: ["PermissionRequest"],
         post_tool: ["PostToolUse"],
         stop: ["Stop"],
         pre_compact: ["PreCompact"],
       },
       instructionTriggers: {
-        assistant_output: "partial",
-        operation_input: "full",
-        operation_result: "partial",
-        file_context: "full",
+        assistant_output: "none",
+        operation_input: "none",
+        operation_result: "none",
+        file_context: "none",
       },
       mcpInstallPath: {
         user: path.join(HOME, ".claude", "mcp.json"),
@@ -80,9 +80,9 @@ export const targets = defineTargets([
     displayName: "Codex",
     discoversCanonicalSkills: true,
     support: {
-      agent: "full",
-      command: "partial",
-      instruction: "partial",
+      agent: "none",
+      command: "none",
+      instruction: "none",
       hook: "none",
     },
     installPaths: { user: path.join(HOME, ".codex"), project: path.join(".", ".codex") },
@@ -101,10 +101,10 @@ export const targets = defineTargets([
         pre_compact: [],
       },
       instructionTriggers: {
-        assistant_output: "partial",
-        operation_input: "full",
-        operation_result: "partial",
-        file_context: "full",
+        assistant_output: "none",
+        operation_input: "none",
+        operation_result: "none",
+        file_context: "none",
       },
       mcpInstallPath: {
         user: path.join(HOME, ".codex", "config.toml"),
@@ -118,8 +118,8 @@ export const targets = defineTargets([
     displayName: "Cursor",
     discoversCanonicalSkills: true,
     support: {
-      agent: "partial",
-      command: "partial",
+      agent: "none",
+      command: "none",
       instruction: "partial",
       hook: "none",
     },
@@ -154,7 +154,7 @@ export const targets = defineTargets([
     support: {
       agent: "full",
       command: "partial",
-      instruction: "partial",
+      instruction: "none",
       hook: "none",
     },
     installPaths: {
@@ -176,10 +176,10 @@ export const targets = defineTargets([
         pre_compact: ["session.compact.before"],
       },
       instructionTriggers: {
-        assistant_output: "partial",
-        operation_input: "full",
-        operation_result: "partial",
-        file_context: "partial",
+        assistant_output: "none",
+        operation_input: "none",
+        operation_result: "none",
+        file_context: "none",
       },
       mcpInstallPath: {
         user: path.join(HOME, ".config", "opencode", "opencode.json"),
@@ -193,9 +193,9 @@ export const targets = defineTargets([
     displayName: "Pi",
     discoversCanonicalSkills: true,
     support: {
-      agent: "full",
-      command: "full",
-      instruction: "full",
+      agent: "none",
+      command: "none",
+      instruction: "none",
       hook: "none",
     },
     installPaths: {
@@ -217,10 +217,10 @@ export const targets = defineTargets([
         pre_compact: ["pre_compact"],
       },
       instructionTriggers: {
-        assistant_output: "full",
-        operation_input: "full",
-        operation_result: "partial",
-        file_context: "partial",
+        assistant_output: "none",
+        operation_input: "none",
+        operation_result: "none",
+        file_context: "none",
       },
       mcpInstallPath: {
         user: path.join(HOME, ".pi", "agent", "mcp.json"),

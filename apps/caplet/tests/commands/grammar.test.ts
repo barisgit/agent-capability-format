@@ -166,3 +166,17 @@ test("init scaffolds a project manifest", async () => {
     await cleanup(scope);
   }
 });
+
+test("global options before the verb still select that verb", async () => {
+  const scope = await makeScope();
+  try {
+    const fresh = path.join(scope.dir, "fresh-project");
+    await writeText(path.join(fresh, ".keep"), "");
+    const result = await runCaplet(scope, ["-C", fresh, "init", "--json"]);
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ command: "init", ok: true });
+    expect(await readText(path.join(fresh, ".agents", "capabilities.yml"))).toContain("acf: 1");
+  } finally {
+    await cleanup(scope);
+  }
+});

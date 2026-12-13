@@ -1,30 +1,22 @@
 import { expect, test } from "bun:test";
 import { cursorAdapter } from "../src";
-import { byPath, codes, emitFixture, parseJsonDiff } from "./util/capability";
+import { byPath, emitFixture, parseJsonDiff, refusedSources } from "./util/capability";
 
-test("cursor emits MCP and file_context rule while diagnosing unsupported hooks", async () => {
+test("cursor emits skills and MCP but refuses what no Cursor surface reads", async () => {
   const result = await emitFixture(cursorAdapter, ".cursor");
-  const got = codes(result);
-  expect(got).toContain("acf.adapter.facet-unsupported");
-  expect(
-    result.diagnostics.some(
-      (diag) => diag.code === "acf.support.refused" && diag.family === "hook",
-    ),
-  ).toBe(true);
-  expect(
-    result.diagnostics.some(
-      (diag) =>
-        diag.code === "acf.adapter.trigger-unsupported" &&
-        diag.message.includes("operation_result"),
-    ),
-  ).toBe(true);
+  // The fixture's triggered instruction also fires on operation_result, which no rule carries.
+  expect(refusedSources(result)).toEqual([
+    "agent.definition",
+    "command.definition",
+    "instruction.activation=always",
+    "instruction.when.operation_result",
+    "hook.run",
+  ]);
   expect(byPath(result.diffs, ".agents/skills/research/SKILL.md").after).toContain(
     "Research skill",
   );
   expect(result.diffs.some((diff) => diff.path.includes(".cursor/skills"))).toBe(false);
-  const rule = byPath(result.diffs, ".cursor/rules/test-cap__triggered.mdc");
-  expect(rule.after).toContain("globs:");
-  expect(rule.after).toContain("**/*.ts");
+  expect(result.diffs.some((diff) => diff.path.includes(".cursor/rules/"))).toBe(false);
   expect(
     JSON.stringify(parseJsonDiff(byPath(result.diffs, ".cursor/mcp.json")).mcpServers),
   ).toContain("https://mcp.example.com/docs");

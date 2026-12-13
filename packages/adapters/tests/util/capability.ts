@@ -1,6 +1,7 @@
 import path from "node:path";
 import {
   type AcfCapability,
+  type Diagnostic,
   type EmitInput,
   type EmitOptions,
   readCapability,
@@ -36,6 +37,14 @@ export function byPath<T extends { path: string }>(items: T[], suffix: string): 
   const found = items.find((item) => item.path.endsWith(suffix));
   if (found === undefined) throw new Error(`missing diff ending with ${suffix}`);
   return found;
+}
+
+/** The distinct support fields named by `acf.support.refused` diagnostics, in emission order. */
+export function refusedSources(result: { diagnostics: Diagnostic[] }): unknown[] {
+  const sources = result.diagnostics
+    .filter((diagnostic) => diagnostic.code === "acf.support.refused")
+    .map((diagnostic) => diagnostic.data?.source);
+  return [...new Set(sources)];
 }
 
 export function codes(result: { diagnostics: Array<{ code: string }> }): string[] {

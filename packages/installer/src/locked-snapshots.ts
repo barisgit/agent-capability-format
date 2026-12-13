@@ -97,6 +97,20 @@ export async function unusableSnapshots(
   return unusable;
 }
 
+/** One `acf.lock.snapshot-missing` error per locked capability whose snapshot is unusable. */
+export async function snapshotMissingDiagnostics(
+  entry: LockEntry,
+  capabilitiesDir: string,
+): Promise<Diagnostic[]> {
+  return [...(await unusableSnapshots(entry, capabilitiesDir))].map((name) => ({
+    severity: "error",
+    code: "acf.lock.snapshot-missing",
+    capability: { name },
+    path: capabilityPath(capabilitiesDir, name),
+    message: `capability ${name}: locked snapshot is missing, unreadable or unusable; delete an unusable snapshot and run \`caplet apply\` to restore it; existing outputs are preserved`,
+  }));
+}
+
 /**
  * The records a verified restore commits: the staged snapshot of each capability that is
  * missing, and the installed one of each that is present, so restoring one snapshot never

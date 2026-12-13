@@ -762,7 +762,8 @@ export type InstallPaths = {
 export type TargetMappings = {
   // Canonical hook type → native event name(s). Empty array = unsupported.
   hookEvents: Record<CanonicalHookType, string[]>
-  // Instruction trigger support; same enum values as SupportLevel.
+  // Summary of instruction trigger support; same enum values as SupportLevel. Emission is
+  // decided by the instruction.when.<trigger> support cells (§4.6).
   instructionTriggers: Record<keyof ActivationWhen, SupportLevel>
   // Where MCP servers register, by scope. Null = unsupported in that scope.
   mcpInstallPath: InstallPaths
@@ -772,8 +773,9 @@ export type TargetDefinition<Id extends string> = {
   id: Id
   displayName: string
 
-  // Family-level support for agents, commands and instructions; the legacy hook flag is
-  // none in 0.1.0. Skills, MCP servers, hook runs and package metadata are per field/carrier in
+  // Summary support for agents, commands and instructions (`partial` may add a lossy
+  // diagnostic, never decides emission); the legacy hook flag is none in 0.1.0. Every family's
+  // emission is decided per field/carrier in
   // targets/field-support.ts (fieldSupport, supportCell, targetCarriers), with native keys
   // classified in targets/native-keys.ts (nativeKeyInfo) and checked by
   // targets/self-check.ts (checkSupportRegistry).
@@ -1102,8 +1104,8 @@ Unknown target ids or unknown keys under a known target id are diagnostics
 
 ### 4.6 Field-level support registry
 
-Skills, MCP servers, ACF hook runs, and package metadata are declared per
-field, target, and carrier, not per family. The tables live in `packages/core/src/targets/`:
+Skills, agents, commands, instructions, MCP servers, ACF hook runs, and
+package metadata are declared per field, target, and carrier, not per family. The tables live in `packages/core/src/targets/`:
 
 | Module | Exports | Role |
 | --- | --- | --- |
@@ -1115,13 +1117,26 @@ field, target, and carrier, not per family. The tables live in `packages/core/sr
 | `package-values.ts` | `packageValueSchemas`, `packageValueProblem` | Validates `targets.<target>.package` values (`acf.extras.package-value-invalid`). |
 | `plugin-layout.ts` | `generatedPluginPaths`, `generatedPathCollision` | Paths the plugin writer generates, so `native/<target>/` files that collide fail with `acf.native.collision`. |
 
-Family-level `support` (§4.1) remains for agents, commands, and
-instructions. Its hook flag is `none` on every target for canonical ACF
-hooks; foreign plugin remainder has its own support path.
+Family-level `support` (§4.1) remains as a summary for agents, commands, and
+instructions; `none` there matches all-refused cells. Its hook flag is `none` on
+every target for canonical ACF hooks; foreign plugin remainder has its own
+support path.
 
 | Field | Safety class | Claude plugin | Claude loose | Codex | Cursor | OpenCode | Pi |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `agent.definition` | functional | native | native | refused | refused | native | refused |
+| `command.definition` | functional | native | native | refused | refused | native | refused |
+| `instruction.activation=always` | functional | native | native | refused | refused | refused | refused |
+| `instruction.when.file_context` | functional | refused | refused | refused | native | refused | refused |
+| `instruction.when.<other trigger>` | functional | refused | refused | refused | refused | refused | refused |
 | `hook.run` | functional | refused | refused | refused | refused | refused | refused |
+
+A prose cell is native only where the host reads the file caplet writes
+(SPEC §22.4): Codex agents are TOML and its prompts live in
+`~/.codex/prompts/`, Pi has no agents and reads `prompts/`, and no host reads
+`.acf/instructions/`, so caplet no longer writes it. Claude's plugin carrier
+never holds these families (`claudeLegacyFamilies`); its cells equal the
+loose ones.
 
 The hook row includes ACF records under `targets.<target>.hooks`, not
 foreign plugin remainder. Evidence is per host in the registry: Claude
@@ -1169,6 +1184,16 @@ package-level drops), `skills.ts`, `mcp.ts`, `emitter.ts` (agents, commands,
 instructions), and `hooks.ts`. The Claude plugin writer is
 `packages/adapters/src/claude/plugin.ts`, with source selection in
 `plugin-source.ts` and manifest mapping in `manifest.ts`.
+
+- **Agents, commands, instructions.** `emitStandardAdapter` in
+  `emitter.ts` looks up each component's cell (`agent.definition`,
+  `command.definition`, `instruction.activation=always`,
+  `instruction.when.<trigger>`) and writes only native ones: agents and
+  commands as `<install root>/{agents,commands}/<name>.md`, Claude `always`
+  instructions as marked blocks in `CLAUDE.md`, Cursor `file_context`
+  instructions as `rules/<capability>__<name>.mdc`. A refused cell pushes
+  `acf.support.refused` and writes nothing for the component, which blocks
+  the capability on that target like a hook refusal.
 
 - **Skills.** The shared `.agents/skills` copy is written only when
   `canonicalSkillReaders` is non-empty (or `skills.canonical` forces it), and
@@ -2402,7 +2427,7 @@ acf.adapter.scope-unsupported                # target has no installPath for req
 acf.adapter.effect-degraded                  # legacy report input; 0.1.0 hook writers refuse instead
 acf.adapter.hook-event-unsupported           # canonical hook event has no native equivalent
 acf.adapter.trigger-unsupported              # instruction trigger unsupported by target
-acf.adapter.facet-unsupported                # entire facet family unsupported by target
+acf.adapter.facet-unsupported                # partly supported family written in a reduced form
 acf.adapter.not-registered                   # target id has no adapter (impl error)
 acf.adapter.superseded                       # emit target has a direct-consumer extension available (info)
 
@@ -2436,6 +2461,7 @@ acf.emit.drift                               # managed region changed on disk si
 acf.apply.drift                              # owned content changed since planning, or a stale removal the user edited; skipped (warn)
 acf.apply.outside-root                       # write would escape the output root (error)
 acf.apply.unowned                            # unowned file or capability directory differs from desired content (error)
+acf.remove.snapshot-kept                     # remove left a snapshot directory no lock entry records (warn)
 acf.emit.managed-notice-reserved-path        # capability ships a file at the reserved notice name (error)
 acf.emit.managed-notice-destination-collision # reserved notice path holds a file caplet does not own (error)
 
@@ -2827,7 +2853,9 @@ flag reference. Running `caplet` with no command runs `status`.
 Global flags: `-s/--scope`, `-C/--cwd`, `-q/--quiet`, `-v/--verbose`,
 `-y/--yes`, `--json`, `--strict`, `-V/--version`, `-h/--help`. Commands that
 accept `-t/--target` select exactly the targets it names; it may repeat and
-takes comma-separated ids, and an unknown id exits 2. Unknown commands and flags exit 2 with a
+takes comma-separated ids, and an unknown id exits 2. Global flags may come before the command
+name (`caplet -C dir init`). A flag that takes a value but is given none (`--target`,
+`--target=`) exits 2 before anything resolves. Unknown commands and flags exit 2 with a
 did-you-mean hint when one is close, and so does a missing required argument. Under `--json`
 every such usage error prints the command's envelope on stdout with `ok: false` and one
 `acf.cli.usage` error diagnostic (`reportCommandFailure` in
@@ -2865,7 +2893,10 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   select all.
 - `caplet remove <name>... [--scope …] [--target …]` updates `capabilities.yml`
   and removes the sidecar-owned output of the named capabilities; an unknown
-  name exits 2 before anything changes. It cleans only roots whose sidecar
+  name, like an invalid `caplet.yml`, exits 2 before anything changes. It
+  deletes only snapshots the lock records for the named capabilities; a
+  directory named by a manifest-only match stays and is reported as
+  `acf.remove.snapshot-kept`. It cleans only roots whose sidecar
   exists and applies like an apply that deselected those capabilities
   (`apps/caplet/src/internal/removal.ts`): an output the user edited stays and
   is reported as drift, other capabilities' pending changes stay pending, and
@@ -2915,7 +2946,8 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   `--frozen`
   exits 3 without fetching or writing when the lockfile is stale. A plan
   that deletes files asks for confirmation on a TTY unless `--yes` or
-  `--json` is set. Removing a capability's regions from a shared file (a
+  `--json` is set; that plan comes from a disposable resolution, so the
+  snapshots and lock change only after the user accepts. Removing a capability's regions from a shared file (a
   JSON key, a marker block) is an update; only removing a whole owned file
   is a delete.
 
@@ -2933,7 +2965,8 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   behavior, else `yes`.
 - `caplet check [--target …] [--frozen]` — validate without writing. Exits
   1 when emitted outputs are stale, 2 on validation errors or an `error`
-  the plan reports (including missing or stale lock entries), and 3 with
+  the plan reports (including missing or stale lock entries, and a locked
+  snapshot that is missing or unusable, `acf.lock.snapshot-missing`), and 3 with
   `--frozen` when the lockfile is stale. With no pending writes, edited stale
   artifacts left for manual cleanup keep exit 0 but report `manual-cleanup`
   instead of `clean` in JSON and a warning summary in human output.

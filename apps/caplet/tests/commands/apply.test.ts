@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { buildEmitPlan } from "../../src/internal/emit-plan";
 import {
@@ -10,6 +10,7 @@ import {
   makeScope,
   readText,
   runCaplet,
+  runCapletInTerminal,
   writeText,
 } from "../helpers";
 
@@ -46,15 +47,13 @@ test("a refusal blocks its capability for that target until the component is exc
       "background (alpha-cap) / codex - blocked: skill background is not installed for codex",
     );
     expect(refused.stdout).toContain(
-      "review, alpha-helper, always, alpha-server (alpha-cap) / codex - blocked: capability alpha-cap is not installed for codex (skill background). Recovery: exclude: { skills: [background] } or except: [codex]",
+      "review, alpha-server (alpha-cap) / codex - blocked: capability alpha-cap is not installed for codex (skill background). Recovery: exclude: { skills: [background] } or except: [codex]",
     );
     expect(await exists(".claude", "skills", "background", "SKILL.md")).toBe(true);
     expect(await exists(".claude", "skills", "review", "SKILL.md")).toBe(true);
     expect(await exists(".claude", "agents", "alpha-helper.md")).toBe(true);
     expect(await exists(".agents", "skills", "review")).toBe(false);
     expect(await exists(".agents", "skills", "background")).toBe(false);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(false);
-    expect(await exists(".codex", "agents", "beta-helper.md")).toBe(true);
     const config = await readText(path.join(scope.cwd, ".codex", "config.toml"));
     expect(config).toContain("beta-server");
     expect(config).not.toContain("alpha-server");
@@ -69,7 +68,6 @@ test("a refusal blocks its capability for that target until the component is exc
     expect(recovered.stdout).not.toContain("blocked");
     expect(await exists(".agents", "skills", "review", "SKILL.md")).toBe(true);
     expect(await exists(".agents", "skills", "background")).toBe(false);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(true);
     expect(await readText(path.join(scope.cwd, ".codex", "config.toml"))).toContain("alpha-server");
   } finally {
     await cleanup(scope);
@@ -112,7 +110,6 @@ test("the exclude recovery a refusal names unblocks the capability", async () =>
     expect(await exists(".agents", "skills", "background")).toBe(false);
     expect(await exists(".claude", "skills", "background")).toBe(false);
     expect(await exists(".claude", "skills", "review", "SKILL.md")).toBe(true);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(true);
     expect(await readText(path.join(scope.cwd, ".codex", "config.toml"))).toContain("alpha-server");
     expect(await readText(path.join(scope.agentsDir, "capabilities.lock"))).toContain("background");
   } finally {
@@ -141,11 +138,9 @@ test("the except recovery a refusal names keeps the capability off that target",
     expect(result.exitCode).toBe(0);
     expect(await exists(".claude", "skills", "background", "SKILL.md")).toBe(true);
     expect(await exists(".claude", "agents", "alpha-helper.md")).toBe(true);
-    expect(await exists(".codex", "agents", "alpha-helper.md")).toBe(false);
-    expect(await exists(".codex", "agents", "beta-helper.md")).toBe(true);
-    expect(await readText(path.join(scope.cwd, ".codex", "config.toml"))).not.toContain(
-      "alpha-server",
-    );
+    const config = await readText(path.join(scope.cwd, ".codex", "config.toml"));
+    expect(config).toContain("beta-server");
+    expect(config).not.toContain("alpha-server");
   } finally {
     await cleanup(scope);
   }
@@ -173,7 +168,6 @@ test("a capability that gains a refused skill keeps its earlier output for that 
     const codexFiles = [
       [".agents", "skills", "review", "SKILL.md"],
       [".agents", "skills", "old", "SKILL.md"],
-      [".codex", "agents", "alpha-helper.md"],
       [".codex", "config.toml"],
       [".codex", ".acf-managed.json"],
       [".agents", ".acf-managed.json"],
@@ -185,7 +179,7 @@ test("a capability that gains a refused skill keeps its earlier output for that 
     await rm(path.join(alpha, "skills", "old"), { recursive: true });
     await writeText(
       path.join(alpha, "agents", "alpha-helper.md"),
-      "---\nname: alpha-helper\ndescription: Helper alpha-cap\n---\nChanged help.\n",
+      "---\nname: alpha-helper\ndescription: Helper alpha-cap\nonly: [claude, opencode]\n---\nChanged help.\n",
     );
     const blocked = await runCaplet(scope, ["update", ...args.slice(1), "--yes"]);
 
@@ -419,6 +413,53 @@ test("a capability blocked for one shared-root reader keeps every writer off the
     );
   } finally {
     process.chdir(savedCwd);
+    await cleanup(scope);
+  }
+});
+
+test("declining the deletion prompt leaves snapshots and lock unchanged", async () => {
+  const scope = await makeScope();
+  try {
+    expect((await applyProject(scope)).exitCode).toBe(0);
+    const lock = path.join(scope.agentsDir, "capabilities.lock");
+    const snapshots = path.join(scope.agentsDir, "capabilities");
+    const beforeLock = await readText(lock);
+    const beforeSnapshots = await readdir(snapshots);
+    await writeText(
+      path.join(scope.agentsDir, "capabilities.yml"),
+      `acf: 1\ncapabilities:\n  - source: path:${path.join(scope.sourceRoot, "alpha")}\n`,
+    );
+    const args = ["apply", "--cwd", scope.cwd, "--scope", "project", "--target", "claude"];
+    const declined = await runCapletInTerminal(scope, args, "n");
+    expect(declined.output).toContain("Aborted.");
+    expect(declined.exitCode).toBe(1);
+    expect(await readText(lock)).toBe(beforeLock);
+    expect(await readdir(snapshots)).toEqual(beforeSnapshots);
+    expect(await readText(path.join(scope.cwd, ".claude", "CLAUDE.md"))).toContain("Beta guidance");
+
+    const accepted = await runCapletInTerminal(scope, args, "y");
+    expect(accepted.exitCode).toBe(0);
+    expect(await readText(lock)).not.toContain("beta-cap");
+    expect(await readdir(snapshots)).toEqual(["alpha-cap"]);
+    expect(await readText(path.join(scope.cwd, ".claude", "CLAUDE.md"))).not.toContain(
+      "Beta guidance",
+    );
+  } finally {
+    await cleanup(scope);
+  }
+});
+
+test("a --target flag without a value is a usage error before anything is written", async () => {
+  const scope = await makeScope();
+  try {
+    for (const flag of [["--target"], ["--target="], ["-t"]]) {
+      const result = await runCaplet(scope, ["apply", "--cwd", scope.cwd, ...flag]);
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain("--target needs a value");
+      expect(await readdir(scope.cwd)).toEqual([".agents"]);
+      expect(await readdir(scope.agentsDir)).toEqual(["capabilities.yml"]);
+    }
+  } finally {
     await cleanup(scope);
   }
 });

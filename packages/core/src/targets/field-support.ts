@@ -1,5 +1,6 @@
 /**
- * Field-level support registry for skills, MCP servers, ACF hooks and package metadata
+ * Field-level support registry for skills, agents, commands, instructions, MCP servers, ACF
+ * hooks and package metadata
  * (capability-model-layers, Field-level support registry).
  *
  * Each {@link FieldSupport} entry is one row of a canonical field support table, split so
@@ -17,6 +18,7 @@ import type {
 import {
   acfCapabilityDirPlaceholder,
   acfDataDirPlaceholder,
+  canonicalTriggerNames,
   type TargetId,
 } from "../types/model.js";
 import { placeholder } from "../utils/placeholder.js";
@@ -515,9 +517,99 @@ const hookFields: FieldSupport[] = [
   }),
 ];
 
-/** Every field-level support declaration, in table order: skills, MCP, hooks, package metadata. */
+const PROSE = {
+  claudeAgents: `${RESEARCH}/tools/claude-code.md#Files and scopes`,
+  claudeCommands: `${RESEARCH}/tools/claude-code.md#Custom commands are skills`,
+  claudeInstructions: `${RESEARCH}/tools/claude-code.md#Files and activation`,
+  codexAgents: `${RESEARCH}/tools/codex.md#Subagents and custom agents`,
+  codexCommands: `${RESEARCH}/tools/codex.md#Commands and prompts`,
+  codexInstructions: `${RESEARCH}/tools/codex.md#Instruction files`,
+  cursorAgents: `${RESEARCH}/tools/cursor.md#Files and precedence`,
+  cursorCommands: `${RESEARCH}/tools/cursor.md#Commands and prompts`,
+  cursorRules: `${RESEARCH}/tools/cursor.md#Activation`,
+  opencodeAgents: `${RESEARCH}/tools/opencode.md#Subagents and custom agents: agent definition files and frontmatter (name, description, model, tools, permissions, color, etc.), invocation, delegation, scopes`,
+  opencodeCommands: `${RESEARCH}/tools/opencode.md#Commands and prompts: slash commands / prompt files: file layout, frontmatter, arguments and placeholders, shell/file interpolation, model/tool overrides; whether commands have become skills`,
+  opencodeInstructions: `${RESEARCH}/tools/opencode.md#Instructions and rules: AGENTS.md, CLAUDE.md, GEMINI.md, .mdc rules, steering files; activation modes (always, glob/file-scoped, model-decided, manual), nesting and precedence, imports/includes`,
+  piAgents: `${RESEARCH}/tools/pi.md#Subagents and custom agents`,
+  piCommands: `${RESEARCH}/tools/pi.md#Commands and prompts`,
+  piInstructions: `${RESEARCH}/tools/pi.md#Instructions and rules`,
+} as const;
+
+/** The loose instruction file caplet writes is `<install root>/.acf/instructions/`, which no host reads. */
+const ACF_INSTRUCTIONS_UNREAD = "caplet writes .acf/instructions/, which the host does not read";
+
+/**
+ * Agents, commands and instructions: a cell is native only where the host reads the file caplet
+ * writes at that path, else refused, so caplet never reports support for inert files.
+ */
+const proseFields: FieldSupport[] = [
+  field("agent", "agent.definition", "functional", {
+    ...claude(native("agents/<name>.md", PROSE.claudeAgents)),
+    codex: refused(
+      "Codex reads custom agents only as TOML in .codex/agents/*.toml; caplet writes Markdown",
+      PROSE.codexAgents,
+    ),
+    cursor: refused("caplet has no writer for Cursor's .cursor/agents/", PROSE.cursorAgents),
+    opencode: native("agents/<name>.md", PROSE.opencodeAgents),
+    pi: refused("Pi has no native agent definitions", PROSE.piAgents),
+  }),
+  field("command", "command.definition", "functional", {
+    ...claude(native("commands/<name>.md", PROSE.claudeCommands)),
+    codex: refused(
+      "Codex reads custom prompts only from ~/.codex/prompts/, not .codex/commands/",
+      PROSE.codexCommands,
+    ),
+    cursor: refused("Cursor's loose command path is undocumented", PROSE.cursorCommands),
+    opencode: native("commands/<name>.md", PROSE.opencodeCommands),
+    pi: refused("Pi reads prompt templates from prompts/, not commands/", PROSE.piCommands),
+  }),
+  field("instruction", "instruction.activation=always", "functional", {
+    ...claude(native("marked block in CLAUDE.md", PROSE.claudeInstructions)),
+    codex: refused(`${ACF_INSTRUCTIONS_UNREAD}; Codex reads AGENTS.md`, PROSE.codexInstructions),
+    cursor: refused("caplet has no writer for an alwaysApply Cursor rule", PROSE.cursorRules),
+    opencode: refused(
+      `${ACF_INSTRUCTIONS_UNREAD}; OpenCode reads AGENTS.md and configured instructions`,
+      PROSE.opencodeInstructions,
+    ),
+    pi: refused(`${ACF_INSTRUCTIONS_UNREAD}; Pi reads AGENTS.md`, PROSE.piInstructions),
+  }),
+  ...canonicalTriggerNames.map((trigger) =>
+    field("instruction", `instruction.when.${trigger}`, "functional", {
+      ...claude(
+        refused(
+          trigger === "file_context"
+            ? `${ACF_INSTRUCTIONS_UNREAD}; caplet has no writer for Claude rules with paths`
+            : `${ACF_INSTRUCTIONS_UNREAD}; Claude rules have no ${trigger} activation`,
+          PROSE.claudeInstructions,
+        ),
+      ),
+      codex: refused(
+        `${ACF_INSTRUCTIONS_UNREAD}; Codex has no triggered instructions`,
+        PROSE.codexInstructions,
+      ),
+      cursor:
+        trigger === "file_context"
+          ? native("rules/<capability>__<name>.mdc with globs", PROSE.cursorRules)
+          : refused(`Cursor rules have no ${trigger} activation`, PROSE.cursorRules),
+      opencode: refused(
+        `${ACF_INSTRUCTIONS_UNREAD}; OpenCode has no triggered instructions`,
+        PROSE.opencodeInstructions,
+      ),
+      pi: refused(
+        `${ACF_INSTRUCTIONS_UNREAD}; Pi has no triggered instructions`,
+        PROSE.piInstructions,
+      ),
+    }),
+  ),
+];
+
+/**
+ * Every field-level support declaration, in table order: skills, agents, commands,
+ * instructions, MCP, hooks, package metadata.
+ */
 export const fieldSupport: readonly FieldSupport[] = [
   ...skillFields,
+  ...proseFields,
   ...mcpFields,
   ...hookFields,
   ...packageFields,

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { readCapletConfig, targetIds } from "@caplet/core";
+import { type Diagnostic, readCapletConfig, targetIds } from "@caplet/core";
 import { type ArgsDef, defineCommand } from "citty";
 import { ownedPathViolations, readSidecar, sidecarPath } from "../apply/sidecar.js";
 import { appliedCounts, claudeJson, printClaude } from "../internal/apply-flow.js";
@@ -31,10 +31,18 @@ async function removeCapabilities(args: Record<string, unknown>): Promise<void> 
   const cwd = readCwd(args);
   process.chdir(cwd);
   const json = readJson(args);
+  // Output roots come from caplet.yml, so an unreadable one would aim cleanup at the wrong roots.
+  const { config, diagnostics: configDiagnostics } = await readCapletConfig(cwd);
+  const configError = configDiagnostics.find((diagnostic) => diagnostic.severity === "error");
+  if (configError !== undefined) {
+    throw validationError(
+      `refusing to remove with invalid ${configError.path ?? "caplet.yml"}: ${configError.message}`,
+      configError.code,
+    );
+  }
   const scope = await inferScope(readExplicitScope(args), cwd);
   const root = (await resolveScopeRoots(scope, cwd))[0];
   if (root === undefined) throw validationError(`unable to resolve ${scope} scope`);
-  const config = (await readCapletConfig(cwd)).config;
   const targets = requestedTargets(args) ?? [...targetIds];
   const resolvedCwd = path.resolve(cwd);
   const roots = removalRoots({ scopeRoot: root, targets, config, cwd: resolvedCwd });
@@ -54,9 +62,20 @@ async function removeCapabilities(args: Record<string, unknown>): Promise<void> 
     );
   }
   const plan = await planRemoval({ cwd: resolvedCwd, roots, names });
-  await removeManifestEntries(root, names);
+  const { keptSnapshots } = await removeManifestEntries(root, names);
   const applied = await applyEmitPlan(plan);
-  const diagnostics = [...plan.diagnostics, ...applied.diagnostics];
+  const diagnostics: Diagnostic[] = [
+    ...plan.diagnostics,
+    ...applied.diagnostics,
+    ...keptSnapshots.map(
+      (snapshot): Diagnostic => ({
+        severity: "warn",
+        code: "acf.remove.snapshot-kept",
+        path: snapshot,
+        message: `left ${snapshot} in place: caplet's lock does not record installing it`,
+      }),
+    ),
+  ];
   const exitCode = exitCodeForDiagnostics(diagnostics, args);
   if (json) {
     printJson("remove", exitCode === 0, diagnostics, {

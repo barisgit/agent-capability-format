@@ -1,0 +1,21 @@
+Compatibility
+  alpha-helper (alpha-cap) / cursor - blocked: agent alpha-helper is not installed for cursor (agent.definition). Recovery: exclude: { agents: [alpha-helper] } or except: [cursor]
+  alpha-server (alpha-cap) / cursor - blocked: capability alpha-cap is not installed for cursor (agent alpha-helper). Recovery: exclude: { agents: [alpha-helper] } or except: [cursor]
+  cursor - native: 1 MCP server
+
+Plan: 2 changes
+
+project  .
+  cursor  .cursor
+    + mcp.json           beta-cap
+    + managed notices
+
++ 2 create  ~ 0 update  - 0 delete
+
+Executable changes
+  cursor
+    + MCP server beta-server: node server.js  beta-cap
+
+warn Dry run: 2 changes not applied
+targets
+    project  (nothing managed yet)

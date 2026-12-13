@@ -1,7 +1,8 @@
 /**
- * The loose writer for agents, commands and instructions, plus the ACF hook refusal gate.
- * Skills (`skills.ts`) and MCP servers (`mcp.ts`) have their own writers;
- * `emitTarget` (`target.ts`) runs all three.
+ * The loose writer for agents, commands and instructions, plus the ACF hook refusal gate. Each
+ * component is written only where its support cell is native; a refused cell writes nothing
+ * and reports `acf.support.refused`. Skills (`skills.ts`) and MCP servers (`mcp.ts`) have their
+ * own writers; `emitTarget` (`target.ts`) runs all three.
  */
 import path from "node:path";
 import {
@@ -15,11 +16,11 @@ import {
   type FacetFamily,
   type FamilySupportFamily,
   type FileDiff,
-  familySupportFamilies,
   hookEntries,
   type InstructionFacet,
   type ReadOnlyFs,
   type Scope,
+  supportDiagnostic,
   type TargetId,
   targetMap,
 } from "@caplet/core";
@@ -29,42 +30,43 @@ import { makeFileDiff } from "./diff.js";
 import { refuseHooks } from "./hooks.js";
 import { replaceMarkedBlock } from "./markers.js";
 import { mcpPathFor } from "./mcp.js";
-import { renderGeneratedMarkdown, renderMarkdownFile } from "./text.js";
+import { renderMarkdownFile } from "./text.js";
 
-/** Where one target's loose files go; an undefined directory means the family is not written. */
+/**
+ * Where one target's loose files go. The support cells decide which families are written; a
+ * native cell whose destination is undefined here is a writer bug.
+ */
 export type AdapterLayout = {
   targetId: TargetId;
-  agentDir?: string | undefined;
-  commandDir?: string | undefined;
-  instructionWhenDir?: string | undefined;
+  agentDir: string;
+  commandDir: string;
+  /** The file holding `always` instructions as marked blocks (Claude's `CLAUDE.md`). */
   alwaysInstructionFile?: string | undefined;
+  /** The directory of `file_context` instructions as Cursor rules. */
+  cursorRulesDir?: string | undefined;
   /** Undefined when the target has no MCP file caplet may write at the scope. */
   mcpFile: string | undefined;
-  cursorRulesDir?: string | undefined;
 };
 
 /** Per-target variations of the shared loose writer. */
 export type AdapterOptions = {
-  /** Writes instructions only, as Cursor rules, and reports agents and commands unsupported. */
-  cursorRulesOnly?: boolean | undefined;
   /** Families whose `partial` support is reported lossy (`changed-behavior`). */
   lossyPartialFamilies?: readonly FamilySupportFamily[] | undefined;
 };
 
 /**
- * The loose layout of `targetId` under `installRoot`. Every target gets the same directory names;
- * only Claude has an always-on instruction file (`CLAUDE.md`), and `mcpFile` comes from
- * `mcpPathFor`.
+ * The loose layout of `targetId` under `installRoot`. Every target gets the same agent and
+ * command directory names; only Claude has an always-on instruction file (`CLAUDE.md`), only
+ * Cursor a rules directory, and `mcpFile` comes from `mcpPathFor`.
  */
 export function layoutFor(targetId: TargetId, installRoot: string, scope: Scope): AdapterLayout {
   return {
     targetId,
     agentDir: path.join(installRoot, "agents"),
     commandDir: path.join(installRoot, "commands"),
-    instructionWhenDir: path.join(installRoot, ".acf", "instructions"),
     alwaysInstructionFile: targetId === "claude" ? path.join(installRoot, "CLAUDE.md") : undefined,
+    cursorRulesDir: targetId === "cursor" ? path.join(installRoot, "rules") : undefined,
     mcpFile: mcpPathFor(targetId, installRoot, scope),
-    cursorRulesDir: path.join(installRoot, "rules"),
   };
 }
 
@@ -79,38 +81,56 @@ export async function emitStandardAdapter(
   diagnostics: Diagnostic[],
   options: AdapterOptions = {},
 ): Promise<FileDiff[]> {
-  diagnoseSupport(
-    input.capability,
+  const cap = input.capability;
+  const carried = carriedBy(cap, layout.targetId, diagnostics);
+  const agents = cap.agents.filter((agent) => carried("agent", agent.name, "agent.definition"));
+  const commands = cap.commands.filter((command) =>
+    carried("command", command.name, "command.definition"),
+  );
+  diagnosePartialSupport(
+    { ...cap, agents, commands },
     layout.targetId,
     diagnostics,
     options.lossyPartialFamilies ?? [],
   );
-  const diffs: FileDiff[] = [];
-  if (!options.cursorRulesOnly) {
-    diffs.push(
-      ...(await emitProseFiles(input.capability, input.capability.agents, layout.agentDir, fs)),
-    );
-    diffs.push(
-      ...(await emitProseFiles(input.capability, input.capability.commands, layout.commandDir, fs)),
-    );
-  } else {
-    diagnoseCursorProse(input.capability, layout.targetId, diagnostics);
-  }
-  diffs.push(
-    ...(await emitInstructions(input, fs, layout, diagnostics, Boolean(options.cursorRulesOnly))),
-  );
+  const diffs: FileDiff[] = [
+    ...(await emitProseFiles(cap, agents, layout.agentDir, fs)),
+    ...(await emitProseFiles(cap, commands, layout.commandDir, fs)),
+    ...(await emitInstructions(input, fs, layout, diagnostics, carried)),
+  ];
   refuseHooks(input, layout.targetId, diagnostics);
   return diffs.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * Whether the target carries a component's `field`, pushing the cell's diagnostic; false for a
+ * refused cell, whose component is then not written.
+ */
+type Carried = (
+  family: "agent" | "command" | "instruction",
+  name: string,
+  field: string,
+) => boolean;
+
+function carriedBy(cap: AcfCapability, target: TargetId, diagnostics: Diagnostic[]): Carried {
+  return (family, component, field) => {
+    const diagnostic = supportDiagnostic(
+      { capability: cap.manifest.name, target, carrier: "loose", family, component },
+      field,
+    );
+    if (diagnostic === undefined) return true;
+    diagnostics.push(diagnostic);
+    return diagnostic.code !== "acf.support.refused";
+  };
 }
 
 /** Writes each agent or command as `<dir>/<name>.md` with its assets beside it. */
 export async function emitProseFiles(
   cap: AcfCapability,
   facets: readonly (AgentFacet | CommandFacet)[],
-  dir: string | undefined,
+  dir: string,
   fs: ReadOnlyFs,
 ): Promise<FileDiff[]> {
-  if (dir === undefined) return [];
   const diffs: FileDiff[] = [];
   for (const facet of [...facets].sort((a, b) => a.name.localeCompare(b.name))) {
     const outPath = path.join(dir, `${facet.name}.md`);
@@ -139,84 +159,59 @@ export async function emitProseFiles(
 }
 
 /**
- * Writes instructions: `always` ones into marked blocks of the always-on file when the layout has
- * one (else as files), triggered ones as files under `instructionWhenDir` with their activation
- * recorded in a comment, or as Cursor rules when `cursorRulesOnly`. Unsupported triggers are
- * reported lossy.
+ * Writes the instructions the target carries: `always` ones as marked blocks of the always-on
+ * file, `file_context` ones as Cursor rules. An instruction any of whose activations is refused
+ * is not written. A carried trigger the target only partially honors is reported lossy.
  */
-export async function emitInstructions(
+async function emitInstructions(
   input: EmitInput,
   fs: ReadOnlyFs,
   layout: AdapterLayout,
   diagnostics: Diagnostic[],
-  cursorRulesOnly: boolean,
+  carried: Carried,
 ): Promise<FileDiff[]> {
   const diffs: FileDiff[] = [];
   const blocks: MarkedBlock[] = [];
   const sorted = [...input.capability.instructions].sort((a, b) => a.name.localeCompare(b.name));
   for (const instruction of sorted) {
-    if (instruction.frontmatter.activation === "always") {
-      if (cursorRulesOnly) {
-        pushLossy(diagnostics, {
-          code: "acf.adapter.trigger-unsupported",
-          message: `${layout.targetId} only emits file_context instructions as Cursor rules`,
-          targetId: layout.targetId,
-          family: "instruction",
-          data: { instruction: instruction.name, activation: "always" },
-        });
-        diagnoseUnemittedInstructionAssets(
-          input.capability,
-          instruction,
-          layout.targetId,
-          diagnostics,
-        );
-        continue;
-      }
-      if (layout.alwaysInstructionFile !== undefined) {
-        blocks.push({
-          name: markerName(input.capability, instruction),
-          body: instruction.body.trimEnd(),
-        });
-        diffs.push(
-          ...(await instructionAssetDiffs(
-            input.capability,
-            instruction,
-            fs,
-            path.dirname(layout.alwaysInstructionFile),
-          )),
-        );
-        continue;
-      }
-      const alwaysDiff = await instructionFileDiff(input, fs, layout, instruction);
-      if (alwaysDiff !== null) diffs.push(alwaysDiff);
-      continue;
-    }
-    diagnoseTriggers(instruction, layout.targetId, diagnostics);
-    if (cursorRulesOnly) {
-      if (!hasTrigger(instruction, "file_context")) continue;
-      const rulesDir = layout.cursorRulesDir;
-      if (rulesDir === undefined) continue;
-      const outPath = path.join(
-        rulesDir,
-        `${input.capability.manifest.name}__${instruction.name}.mdc`,
-      );
-      const before = await fs.readText(outPath);
-      diffs.push(makeFileDiff(outPath, before, renderCursorRule(instruction), [{ kind: "file" }]));
-      diffs.push(...(await instructionAssetDiffs(input.capability, instruction, fs, rulesDir)));
-      continue;
-    }
-    const triggeredDiff = await instructionFileDiff(input, fs, layout, instruction);
-    if (triggeredDiff !== null) {
-      diffs.push(triggeredDiff);
-      const instructionDir = path.dirname(triggeredDiff.path);
+    const activation = instruction.frontmatter.activation;
+    if (activation === "always") {
+      if (!carried("instruction", instruction.name, "instruction.activation=always")) continue;
+      const file = destination(layout.alwaysInstructionFile, layout.targetId, "always");
+      blocks.push({
+        name: markerName(input.capability, instruction),
+        body: instruction.body.trimEnd(),
+      });
       diffs.push(
-        ...(await instructionAssetDiffs(input.capability, instruction, fs, instructionDir)),
+        ...(await instructionAssetDiffs(input.capability, instruction, fs, path.dirname(file))),
       );
+      continue;
     }
+    const triggers = Object.keys(activation.when) as CanonicalTriggerName[];
+    const refused = triggers.filter(
+      (trigger) => !carried("instruction", instruction.name, `instruction.when.${trigger}`),
+    );
+    if (refused.length > 0) continue;
+    diagnoseTriggers(instruction, layout.targetId, diagnostics);
+    const rulesDir = destination(layout.cursorRulesDir, layout.targetId, "file_context");
+    const outPath = path.join(
+      rulesDir,
+      `${input.capability.manifest.name}__${instruction.name}.mdc`,
+    );
+    const before = await fs.readText(outPath);
+    diffs.push(makeFileDiff(outPath, before, renderCursorRule(instruction), [{ kind: "file" }]));
+    diffs.push(...(await instructionAssetDiffs(input.capability, instruction, fs, rulesDir)));
   }
   if (blocks.length > 0 && layout.alwaysInstructionFile !== undefined)
     diffs.push(await markedBlocksDiff(fs, layout.alwaysInstructionFile, blocks));
   return diffs;
+}
+
+/** The layout destination of a native instruction cell; a missing one is a writer bug. */
+function destination(dir: string | undefined, target: TargetId, activation: string): string {
+  if (dir === undefined)
+    throw new Error(`${target} carries ${activation} instructions but has no destination`);
+  return dir;
 }
 
 /** One caplet-owned region of a shared text file. */
@@ -237,23 +232,6 @@ async function markedBlocksDiff(
     after,
     blocks.map(({ name }) => ({ kind: "marker", name }) satisfies AcfOwnership),
   );
-}
-
-async function instructionFileDiff(
-  input: EmitInput,
-  fs: ReadOnlyFs,
-  layout: AdapterLayout,
-  instruction: InstructionFacet,
-): Promise<FileDiff | null> {
-  const instructionDir = layout.instructionWhenDir;
-  if (instructionDir === undefined) return null;
-  const outPath = path.join(
-    instructionDir,
-    input.capability.manifest.name,
-    `${instruction.name}.md`,
-  );
-  const before = await fs.readText(outPath);
-  return makeFileDiff(outPath, before, renderInstructionFile(instruction), [{ kind: "file" }]);
 }
 
 async function readProseAssets(
@@ -289,67 +267,26 @@ async function instructionAssetDiffs(
   return diffs;
 }
 
-function diagnoseUnemittedInstructionAssets(
-  cap: AcfCapability,
-  instruction: InstructionFacet,
-  targetId: TargetId,
-  diagnostics: Diagnostic[],
-): void {
-  for (const asset of assetsForFacet(cap, "instruction", instruction.name)) {
-    pushLossy(diagnostics, {
-      code: "acf.assets.unsupported",
-      message: `${targetId} did not emit instruction ${instruction.name}; asset was not transported: ${asset.path}`,
-      targetId,
-      family: "instruction",
-      path: asset.path,
-      data: { instruction: instruction.name },
-    });
-  }
-}
-
-function diagnoseSupport(
+/**
+ * `acf.adapter.facet-unsupported` (`changed-behavior`) for a written family whose support is
+ * `partial` and listed in `lossyPartialFamilies`. Families the target does not carry are refused
+ * per component by their support cells instead.
+ */
+function diagnosePartialSupport(
   cap: AcfCapability,
   targetId: TargetId,
   diagnostics: Diagnostic[],
   lossyPartialFamilies: readonly FamilySupportFamily[],
 ): void {
   const support = targetMap[targetId]?.support ?? {};
-  // Skills and MCP have no family-level gate; field-level support cells govern them.
-  for (const family of familySupportFamilies) {
-    // ACF hooks use field-level refusals, not a lossy family-level omission.
-    if (family === "hook" || !familyHasItems(cap, family)) continue;
-    const level = support[family];
-    if (level === "none") {
-      pushLossy(diagnostics, {
-        code: "acf.adapter.facet-unsupported",
-        message: `${targetId} does not support ${family} facets`,
-        targetId,
-        family,
-      });
-    } else if (level === "partial" && lossyPartialFamilies.includes(family)) {
-      pushLossy(diagnostics, {
-        code: "acf.adapter.facet-unsupported",
-        message: `${targetId} only partially supports ${family} facets; emitted a degraded artifact`,
-        targetId,
-        family,
-        data: { outcome: "changed-behavior" },
-      });
-    }
-  }
-}
-
-function diagnoseCursorProse(
-  cap: AcfCapability,
-  targetId: TargetId,
-  diagnostics: Diagnostic[],
-): void {
-  for (const family of ["agent", "command"] as const) {
-    if (!familyHasItems(cap, family)) continue;
+  for (const family of lossyPartialFamilies) {
+    if (support[family] !== "partial" || !familyHasItems(cap, family)) continue;
     pushLossy(diagnostics, {
       code: "acf.adapter.facet-unsupported",
-      message: `${targetId} does not natively support ${family}; facet is not emitted`,
+      message: `${targetId} only partially supports ${family} facets; emitted a degraded artifact`,
       targetId,
       family,
+      data: { outcome: "changed-behavior" },
     });
   }
 }
@@ -389,21 +326,6 @@ function diagnoseTriggers(
       data: { instruction: instruction.name, trigger, support },
     });
   }
-}
-
-function hasTrigger(instruction: InstructionFacet, trigger: CanonicalTriggerName): boolean {
-  const activation = instruction.frontmatter.activation;
-  return activation !== "always" && activation.when[trigger] !== undefined;
-}
-
-function renderInstructionFile(instruction: InstructionFacet): string {
-  const activation = instruction.frontmatter.activation;
-  const title = instruction.frontmatter.name;
-  if (activation === "always") return renderGeneratedMarkdown(title, instruction.body);
-  return renderGeneratedMarkdown(
-    title,
-    `${instruction.body.trimEnd()}\n\n<!-- acf:activation ${JSON.stringify(activation)} -->`,
-  );
 }
 
 function renderCursorRule(instruction: InstructionFacet): string {

@@ -376,10 +376,18 @@ const packageKeys: Record<TargetId, Record<string, KeySpec>> = {
   },
 };
 
+/** A family without known native keys on any target. */
+function noKeys(): Record<TargetId, Record<string, KeySpec>> {
+  return { claude: {}, codex: {}, cursor: {}, opencode: {}, pi: {} };
+}
+
 const tables: Record<InteropFamily, Record<TargetId, Record<string, KeySpec>>> = {
   skill: skillKeys,
   mcp: mcpKeys,
-  hook: { claude: {}, codex: {}, cursor: {}, opencode: {}, pi: {} },
+  agent: noKeys(),
+  command: noKeys(),
+  instruction: noKeys(),
+  hook: noKeys(),
   package: packageKeys,
 };
 

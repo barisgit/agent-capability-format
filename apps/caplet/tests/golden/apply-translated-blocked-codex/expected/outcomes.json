@@ -13,22 +13,6 @@
   {
     "capability": "alpha-cap",
     "target": "codex",
-    "family": "agent",
-    "component": "alpha-helper",
-    "outcome": "native",
-    "scope": "project"
-  },
-  {
-    "capability": "alpha-cap",
-    "target": "codex",
-    "family": "instruction",
-    "component": "always",
-    "outcome": "native",
-    "scope": "project"
-  },
-  {
-    "capability": "alpha-cap",
-    "target": "codex",
     "family": "mcp",
     "component": "alpha-server",
     "outcome": "translated",
@@ -45,28 +29,6 @@
     "source": "skill.invocation.user=false",
     "consequence": "skill background is not installed for codex",
     "recovery": "exclude: { skills: [background] } or except: [codex]",
-    "scope": "project"
-  },
-  {
-    "capability": "beta-cap",
-    "target": "codex",
-    "family": "agent",
-    "component": "beta-helper",
-    "outcome": "blocked",
-    "source": "skill background, MCP server events",
-    "consequence": "capability beta-cap is not installed for codex",
-    "recovery": "exclude: { skills: [background], mcp: [events] } or except: [codex]",
-    "scope": "project"
-  },
-  {
-    "capability": "beta-cap",
-    "target": "codex",
-    "family": "instruction",
-    "component": "beta-cap-always",
-    "outcome": "blocked",
-    "source": "skill background, MCP server events",
-    "consequence": "capability beta-cap is not installed for codex",
-    "recovery": "exclude: { skills: [background], mcp: [events] } or except: [codex]",
     "scope": "project"
   },
   {
