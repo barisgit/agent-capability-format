@@ -233,7 +233,7 @@ function unownedDiagnostic(absolutePath: string, capability: string): Diagnostic
     code: "acf.apply.unowned",
     path: absolutePath,
     capability: { name: capability },
-    message: `refusing to replace or delete unowned path ${absolutePath}; move or delete it, then run apply again (if the ownership sidecar was lost, restore it from backup)`,
+    message: `refusing to replace or delete unowned path ${absolutePath}; move or delete it, then retry the command (if the ownership sidecar was lost, restore it from backup)`,
   };
 }
 

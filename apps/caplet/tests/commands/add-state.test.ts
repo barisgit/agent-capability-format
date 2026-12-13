@@ -165,7 +165,12 @@ for (const failure of ["facet collision", "unowned output", "late write failure"
       expect(await readdir(path.join(scope.agentsDir, "capabilities"))).toEqual(beforeSnapshots);
       if (failure === "facet collision")
         expect(result.stdout).toContain("acf.facet.name-collision");
-      if (failure === "unowned output") expect(result.stdout).toContain("acf.apply.unowned");
+      if (failure === "unowned output") {
+        // The failed add rolls its manifest entry back, so a later apply would not install it.
+        expect(result.stdout).toContain("acf.apply.unowned");
+        expect(result.stdout).toContain("retry the command");
+        expect(result.stdout).not.toContain("run apply again");
+      }
     } finally {
       await chmod(native, 0o755).catch(() => {});
       await cleanup(scope);
