@@ -2937,7 +2937,8 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   behavior, else `yes`.
 - `caplet check [--target …] [--frozen]` — validate without writing. Exits
   1 when emitted outputs are stale, 2 on validation errors or an `error`
-  the plan reports (including missing or stale lock entries), and 3 with
+  the plan reports (including missing or stale lock entries, and a locked
+  snapshot that is missing or unusable, `acf.lock.snapshot-missing`), and 3 with
   `--frozen` when the lockfile is stale. With no pending writes, edited stale
   artifacts left for manual cleanup keep exit 0 but report `manual-cleanup`
   instead of `clean` in JSON and a warning summary in human output.
