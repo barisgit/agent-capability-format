@@ -173,6 +173,10 @@ test("targets no longer declare family-level skill or MCP support", () => {
   }
 });
 
+test("Claude permission_request maps to its own PermissionRequest event", () => {
+  expect(targetMap.claude?.mappings.hookEvents.permission_request).toEqual(["PermissionRequest"]);
+});
+
 function withCell(base: FieldSupport, cell: FieldSupport["cells"]): FieldSupport[] {
   return [{ ...base, cells: cell }];
 }

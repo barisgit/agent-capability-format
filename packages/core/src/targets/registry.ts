@@ -57,7 +57,7 @@ export const targets = defineTargets([
         session_start: ["SessionStart"],
         user_prompt_submit: ["UserPromptSubmit"],
         pre_tool: ["PreToolUse"],
-        permission_request: ["PreToolUse"],
+        permission_request: ["PermissionRequest"],
         post_tool: ["PostToolUse"],
         stop: ["Stop"],
         pre_compact: ["PreCompact"],
