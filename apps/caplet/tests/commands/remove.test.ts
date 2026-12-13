@@ -391,3 +391,59 @@ test("caplet remove narrows per-capability lock records with the names", async (
     await cleanup(scope);
   }
 });
+
+test("remove leaves a snapshot directory the lock does not record", async () => {
+  const scope = await makeScope();
+  try {
+    const vendor = path.join(scope.dir, "vendor");
+    await writeText(path.join(vendor, "acf.yml"), "acf: 1\nname: local-cap\nversion: 1.0.0\n");
+    const args = ["--cwd", scope.cwd, "--scope", "project"];
+    expect(
+      (await runCaplet(scope, ["add", `path:${vendor}`, "--no-apply", ...args])).exitCode,
+    ).toBe(0);
+    const handWritten = path.join(scope.agentsDir, "capabilities", "vendor", "keep.txt");
+    await writeText(handWritten, "mine\n");
+    const result = await runCaplet(scope, ["remove", "vendor", ...args, "--json"]);
+    expect(result.exitCode).toBe(0);
+    expect(await readText(handWritten)).toBe("mine\n");
+    expect(await readText(path.join(scope.agentsDir, "capabilities.yml"))).not.toContain("vendor");
+    expect(JSON.parse(result.stdout).diagnostics).toContainEqual(
+      expect.objectContaining({
+        severity: "warn",
+        code: "acf.remove.snapshot-kept",
+        path: path.dirname(handWritten),
+      }),
+    );
+  } finally {
+    await cleanup(scope);
+  }
+});
+
+test("remove stops on an invalid caplet.yml before changing anything", async () => {
+  const scope = await makeScope();
+  try {
+    expect((await applyProject(scope)).exitCode).toBe(0);
+    const manifest = await readText(path.join(scope.agentsDir, "capabilities.yml"));
+    const claudeMd = await readText(path.join(scope.cwd, ".claude", "CLAUDE.md"));
+    await writeText(path.join(scope.agentsDir, "caplet.yml"), "targets: [unclosed\n");
+    const result = await runCaplet(scope, [
+      "remove",
+      "alpha-cap",
+      "--cwd",
+      scope.cwd,
+      "--scope",
+      "project",
+      "--json",
+    ]);
+    expect(result.exitCode).toBe(2);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      ok: false,
+      diagnostics: [expect.objectContaining({ code: "acf.schema.invalid-yaml" })],
+    });
+    expect(await readText(path.join(scope.agentsDir, "capabilities.yml"))).toBe(manifest);
+    expect(existsSync(path.join(scope.agentsDir, "capabilities", "alpha-cap"))).toBe(true);
+    expect(await readText(path.join(scope.cwd, ".claude", "CLAUDE.md"))).toBe(claudeMd);
+  } finally {
+    await cleanup(scope);
+  }
+});

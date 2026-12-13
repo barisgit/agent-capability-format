@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -115,14 +116,17 @@ export async function addManifestEntry(
 
 /**
  * Drops every capability in `names` from the scope's capabilities.yml, narrowing a shared source
- * entry to its survivors, updates the lockfile to match and deletes their installed snapshots. All
- * names must be installed: an unknown one throws before anything is written.
+ * entry to its survivors, updates the lockfile to match and deletes the snapshots the lock records
+ * for them. A name matched only from the manifest (no lock records it) leaves any directory of
+ * that name in place, since caplet never installed it; those directories are returned. All names
+ * must be installed: an unknown one throws before anything is written.
  */
 export async function removeManifestEntries(
   root: ScopeRoot,
   names: readonly string[],
-): Promise<void> {
+): Promise<{ keptSnapshots: string[] }> {
   const removing = new Set(names);
+  const locked = new Set<string>();
   const manifest = await readManifestForMutation(root);
   const lock = await readLockfile(root.lockPath);
   const sourceIdsToRemove = new Set<string>();
@@ -135,6 +139,7 @@ export async function removeManifestEntries(
       (candidate) => candidate.sourceId === id || candidate.sourceId === legacyId,
     );
     const installed = lockEntry?.capabilityNames ?? namesFromEntry(entry);
+    for (const name of lockEntry?.capabilityNames ?? []) locked.add(name);
     const matched = installed.filter((candidate) => removing.has(candidate));
     if (typeof entry.rename === "string" && removing.has(entry.rename)) matched.push(entry.rename);
     if (matched.length === 0) return [entry];
@@ -171,9 +176,13 @@ export async function removeManifestEntries(
         }),
     });
   }
+  const keptSnapshots: string[] = [];
   for (const name of names) {
-    await rm(path.join(root.capabilitiesDir, name), { recursive: true, force: true });
+    const snapshot = path.join(root.capabilitiesDir, name);
+    if (locked.has(name)) await rm(snapshot, { recursive: true, force: true });
+    else if (existsSync(snapshot)) keptSnapshots.push(snapshot);
   }
+  return { keptSnapshots };
 }
 
 /** The surviving capability identities and exact source selectors mirrored into a lock entry. */

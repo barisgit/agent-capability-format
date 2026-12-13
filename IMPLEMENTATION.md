@@ -2436,6 +2436,7 @@ acf.emit.drift                               # managed region changed on disk si
 acf.apply.drift                              # owned content changed since planning, or a stale removal the user edited; skipped (warn)
 acf.apply.outside-root                       # write would escape the output root (error)
 acf.apply.unowned                            # unowned file or capability directory differs from desired content (error)
+acf.remove.snapshot-kept                     # remove left a snapshot directory no lock entry records (warn)
 acf.emit.managed-notice-reserved-path        # capability ships a file at the reserved notice name (error)
 acf.emit.managed-notice-destination-collision # reserved notice path holds a file caplet does not own (error)
 
@@ -2865,7 +2866,10 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   select all.
 - `caplet remove <name>... [--scope …] [--target …]` updates `capabilities.yml`
   and removes the sidecar-owned output of the named capabilities; an unknown
-  name exits 2 before anything changes. It cleans only roots whose sidecar
+  name, like an invalid `caplet.yml`, exits 2 before anything changes. It
+  deletes only snapshots the lock records for the named capabilities; a
+  directory named by a manifest-only match stays and is reported as
+  `acf.remove.snapshot-kept`. It cleans only roots whose sidecar
   exists and applies like an apply that deselected those capabilities
   (`apps/caplet/src/internal/removal.ts`): an output the user edited stays and
   is reported as drift, other capabilities' pending changes stay pending, and

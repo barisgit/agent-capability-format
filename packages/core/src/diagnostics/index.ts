@@ -103,6 +103,7 @@ export const ACF_DIAGNOSTIC_CODES = [
   "acf.apply.drift",
   "acf.apply.unowned",
   "acf.apply.outside-root",
+  "acf.remove.snapshot-kept",
   "acf.claude.legacy-carrier",
   "acf.claude.plugin-file-ignored",
   "acf.claude.plugin-empty",
