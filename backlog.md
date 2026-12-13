@@ -132,6 +132,18 @@ test runner.
 
 **Acceptance**: `caplet find pdf` surfaces installable sources; `caplet find --json` machine output; offline → clear failure with hint
 
+### Spec A4: Marketplace sources
+
+**Priority**: High (decided 2026-12-13)
+**Status**: Planned
+**Depends on**: ownership-ledger work (step 3)
+
+**Problem**: a source that is only a plugin marketplace (`.claude-plugin/marketplace.json`, `.agents/plugins/marketplace.json`) is refused with `acf.source.marketplace-unsupported`, which lists the plugin paths inside. Marketplaces are how Claude and Codex plugins are distributed.
+
+**Implementation**: read a marketplace as a source of plugin entries, select them like capabilities (`@name`), and lock each plugin's resolved revision.
+
+**Acceptance**: `caplet add github:<owner>/<marketplace-repo>@<plugin>` installs that plugin and locks it.
+
 ---
 
 ## Phase 2: Publish
@@ -264,6 +276,10 @@ Open work found while finishing `plugin-interop-foundation`. Each entry: path, s
 - **Windows `claude` launcher.** `apps/caplet/src/hosts/claude/cli.ts` spawns `claude` without a shell, which cannot run the `claude.cmd` shim npm installs on Windows.
 - **Old lockfiles may hold credential URLs.** New sources with userinfo are rejected (`packages/installer/src/fetch.ts`, `apps/caplet/src/internal/manifest.ts`), but `parseLockEntry` accepts a lock written before that check and keeps the URL until the entry is rewritten.
 - **YAML merge keys in `agents/openai.yaml`.** `parseYaml` (`packages/core/src/yaml.ts`) does not enable merge keys, so `<<:` in a bundled `agents/openai.yaml` becomes a literal key. Codex's own handling is unverified.
+
+- **Pi MCP entries lose `description`.** The pi-mcp-adapter writer emits `{url}` only although Pi accepts `description` (found rolling out executor).
+- **OpenCode user config split in two.** caplet writes `opencode.json` beside an existing `opencode.jsonc`; OpenCode merges both, but the user's settings now span two files. Write into the existing file when one exists.
+- **`hooks/<name>.yml` is silently ignored** like `mcp/` was before `acf.mcp.unknown-file`; same lookup, same fix.
 
 ### Output and messages
 
