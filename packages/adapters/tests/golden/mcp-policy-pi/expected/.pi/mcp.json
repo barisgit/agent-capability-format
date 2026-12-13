@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "denied": {
+      "command": "denied-server",
+      "excludeTools": [
+        "delete"
+      ]
+    },
+    "promoted": {
+      "url": "https://mcp.example.com/promoted",
+      "promotedTools": [
+        "search"
+      ]
+    },
+    "quick": {
+      "url": "https://mcp.example.com/quick"
+    },
+    "slow": {
+      "url": "https://mcp.example.com/slow"
+    }
+  }
+}

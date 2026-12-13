@@ -120,7 +120,7 @@ describe("Claude plugin reader", () => {
         name: "inline",
         transport: "stdio",
         command: `${DOLLAR}{ACF_CAPABILITY_DIR}/bin/inline`,
-        targets: { claude: { native: { timeout: 30000 } } },
+        timeouts: { toolMs: 30000 },
       },
     ]);
 

@@ -461,7 +461,12 @@ override.
 MCP servers are declared in `mcp/mcp.yml` under `servers: [...]`. Each server
 has `name`, `transport: stdio | http | sse`, the transport-specific fields
 (`command`/`args`/`env`/`cwd` for stdio; `url`/`headers` for http/sse), and
-optional `only`/`except`/`targets`. A `url` must be `https`, or `http` on
+optional `only`/`except`/`targets`. Every server may also set `enabled`,
+`tools.enabled`/`tools.disabled`/`tools.promoted` (exact tool names),
+`timeouts.startupMs`/`timeouts.toolMs`; each target writes what its host
+can express, omits a disabled server where the host has no disable switch,
+drops timeouts and promotion it cannot carry, and refuses a server whose tool
+filter it cannot carry (SPEC.md §13a.4.3). A `url` must be `https`, or `http` on
 localhost, and must not carry credentials; put tokens in `headers`.
 `${ACF_CAPABILITY_DIR}` is the capability root and `${ACF_DATA_DIR}` a
 writable directory per capability that survives updates. Caplet writes

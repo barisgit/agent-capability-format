@@ -94,7 +94,7 @@ test("a known native key outside its native value domain is acf.extras.native-va
   for (const files of [
     skill("targets:\n  claude:\n    native:\n      paths: 42\n"),
     skill("targets:\n  claude:\n    native:\n      effort: extreme\n"),
-    server('    targets:\n      codex:\n        native:\n          enabled: "no"\n'),
+    server('    targets:\n      codex:\n        native:\n          required: "no"\n'),
     {
       "acf.yml": `${baseManifest}targets:\n  claude:\n    native:\n      defaultEnabled: yes please\n`,
     },
@@ -123,8 +123,13 @@ test("a pending meaning authored as an extra reports acf.core.pending naming the
     },
   );
   await withCapability(
-    server("    targets:\n      claude:\n        native:\n          timeout: 30000\n"),
+    server("    targets:\n      claude:\n        native:\n          alwaysLoad: true\n"),
     (cap) => expect(only(cap, "acf.core.pending")).toHaveLength(1),
+  );
+  // A promoted meaning has a core field now, so its native spelling conflicts.
+  await withCapability(
+    server("    targets:\n      claude:\n        native:\n          timeout: 30000\n"),
+    (cap) => expect(only(cap, "acf.extras.conflict")[0]?.message).toContain("mcp.timeouts.toolMs"),
   );
 });
 

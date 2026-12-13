@@ -82,3 +82,38 @@ test("other files beside mcp/mcp.yml, such as server scripts, are not reported",
     await cleanup(dir);
   }
 });
+
+test("server policy fields are read; an empty allowlist and a non-integer timeout are not", async () => {
+  const server = "servers:\n  - name: search\n    transport: stdio\n    command: search-server\n";
+  const valid = await readTempCapability({
+    "acf.yml": baseManifest,
+    "mcp/mcp.yml": `${server}    enabled: false\n    tools: { enabled: [search], disabled: [delete], promoted: [search] }\n    timeouts: { startupMs: 15000, toolMs: 500 }\n`,
+  });
+  try {
+    expect(codes(valid.cap)).toEqual([]);
+    expect(valid.cap.mcp?.servers[0]).toMatchObject({
+      enabled: false,
+      tools: { enabled: ["search"], disabled: ["delete"], promoted: ["search"] },
+      timeouts: { startupMs: 15000, toolMs: 500 },
+    });
+  } finally {
+    await cleanup(valid.dir);
+  }
+  for (const policy of [
+    "    tools: { enabled: [] }\n",
+    "    timeouts: { toolMs: 1.5 }\n",
+    "    timeouts: { startupMs: 0 }\n",
+    "    tools: { include: [search] }\n",
+  ]) {
+    const { cap, dir } = await readTempCapability({
+      "acf.yml": baseManifest,
+      "mcp/mcp.yml": `${server}${policy}`,
+    });
+    try {
+      expect({ policy, servers: cap.mcp?.servers.length ?? 0 }).toEqual({ policy, servers: 0 });
+      expect(codes(cap).length).toBeGreaterThan(0);
+    } finally {
+      await cleanup(dir);
+    }
+  }
+});

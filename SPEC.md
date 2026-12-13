@@ -1670,6 +1670,15 @@ servers:
     url: <https-url>
     headers:
       <Header-Name>: <string>
+    # every transport:
+    enabled: <boolean>
+    tools:
+      enabled: [<tool-name>, ...]
+      disabled: [<tool-name>, ...]
+      promoted: [<tool-name>, ...]
+    timeouts:
+      startupMs: <positive-integer>
+      toolMs: <positive-integer>
     only: [...]
     except: [...]
     targets:
@@ -1694,6 +1703,12 @@ targets:
 | `cwd`         | string      | no       | stdio only. Working directory (§13a.4).                            |
 | `url`         | URL string  | conditional | REQUIRED for `http`/`sse`. Forbidden for `stdio`.               |
 | `headers`     | mapping     | no       | `http`/`sse` only. HTTP request headers.                           |
+| `enabled`     | boolean     | no       | Default `true`. `false`: installed, but the server does not start until the consumer enables it (§13a.4.3). |
+| `tools.enabled` | list      | no       | Non-empty allowlist of exact MCP tool names; only these are exposed. "No tools" is `enabled: false`. |
+| `tools.disabled` | list     | no       | Denylist of exact MCP tool names; wins over `tools.enabled`.       |
+| `timeouts.startupMs` | integer | no    | Positive milliseconds for start, initialization and the initial tool listing. |
+| `timeouts.toolMs` | integer | no       | Positive milliseconds for one tool call.                           |
+| `tools.promoted` | list     | no       | Exact MCP tool names exposed to the model directly instead of behind the host's tool search or gateway. |
 | `only`        | list        | no       | Entry-level applicability (§6).                                    |
 | `except`      | list        | no       | Entry-level applicability (§6).                                    |
 | `targets`     | mapping     | no       | Entry-level target extension data: `native` extras only (§7.5).    |
@@ -1770,18 +1785,21 @@ emits, verbatim in `.claude-plugin/plugin.json` next to the generated
 
 #### 13a.4.2 Pending MCP meanings
 
-Server enablement, tool allow- and denylists, startup and tool timeouts,
 `envFile`, Unix-socket transport, `headersHelper`, OAuth settings, tool
-auto-approval, deferred-loading and promotion hints, watch-restart, and
-references to host environment variables, files, or user options are
-pending core (§7.8). On an otherwise canonical server they are authored as
-`targets.<target>.native` extras on the server, for example
-`targets.codex.native.required: true` or `targets.claude.native.timeout`.
+auto-approval, deferred-loading hints, watch-restart, and references to host
+environment variables, files, or user options are pending core (§7.8). On an
+otherwise canonical server they are authored as `targets.<target>.native`
+extras on the server, for example `targets.codex.native.required: true` or
+`targets.claude.native.alwaysLoad`. The native keys of the promoted server
+policy fields (§13a.3), such as Codex `enabled_tools` or Claude `timeout`, are
+generated from those fields, so authoring one is `acf.extras.conflict`
+(§7.4); the Claude plugin reader reads Claude `timeout` as
+`timeouts.toolMs`.
 
 #### 13a.4.3 Per-target support
 
-N = native, T = translated, R = refused. Claude columns apply to both
-carriers unless a cell names the plugin carrier. Pi refers to the
+N = native, T = translated, D = degraded, R = refused. Claude columns apply
+to both carriers unless a cell names the plugin carrier. Pi refers to the
 `pi-mcp-adapter` configuration, since Pi core has no MCP.
 
 | Field                                         | Claude                                          | Codex                    | Cursor   | OpenCode                     | Pi       |
@@ -1794,6 +1812,14 @@ carriers unless a cell names the plugin carrier. Pi refers to the
 | `${ACF_CAPABILITY_DIR}` in `command`, `args`, `env`, `cwd` | T `${CLAUDE_PLUGIN_ROOT}` (plugin), absolute (loose); R in `cwd` | T absolute | T absolute | T absolute             | T absolute |
 | `${ACF_CAPABILITY_DIR}` in `url`, `headers`   | R                                               | R                        | R        | R                            | R        |
 | `${ACF_DATA_DIR}` in `command`, `args`, `env`, `cwd` | T `${CLAUDE_PLUGIN_DATA}` (plugin), caplet dir (loose); R in `cwd` | T caplet dir      | T caplet dir | T caplet dir             | T caplet dir |
+| `enabled: false`, does not start (restricting) | T omitted                                | N `enabled = false`      | T omitted | N `enabled: false`          | T omitted |
+| `enabled: false`, dormant definition (descriptive) | D lossy                              | N                        | D lossy  | N                            | D lossy  |
+| `tools.enabled`                               | R                                               | N `enabled_tools`        | R        | R                            | R        |
+| `tools.disabled`                              | R                                               | N `disabled_tools`       | R        | R                            | N `excludeTools` |
+| `timeouts.startupMs`                          | D lossy                                         | N `startup_timeout_ms`   | D lossy  | D lossy                      | D lossy  |
+| `timeouts.toolMs` >= 1000                     | N `timeout`                                     | T `tool_timeout_sec` = ms / 1000 | D lossy | D lossy              | D lossy  |
+| `timeouts.toolMs` < 1000                      | D lossy (1000 ms minimum)                       | T `tool_timeout_sec` = ms / 1000 | D lossy | D lossy              | D lossy  |
+| `tools.promoted`                              | D lossy                                         | D lossy                  | D lossy  | D lossy                      | N `promotedTools` |
 
 The `${ACF_CAPABILITY_DIR}` rows apply to each path placeholder:
 `${ACF_PACKAGE_DIR}` translates the same way, and `${ACF_HOOK_DIR}` becomes
@@ -1801,6 +1827,25 @@ The `${ACF_CAPABILITY_DIR}` rows apply to each path placeholder:
 that directory's absolute path on loose carriers. A `${ACF_CAPABILITY_DIR}`
 row follows the row of its field: where `cwd` is refused, so is every
 placeholder in it.
+
+Server policy follows the server entry only: caplet does not write
+enablement or tool policy the consumer owns outside it (Claude
+`disabledMcpServers`, `disabledMcpjsonServers` and permission rules,
+OpenCode `permission` and `tools`, Codex `[plugins.*]` tables). So where a
+host keeps tool filters only there, a filter refuses the server, and where a
+host has no per-server disable switch, `enabled: false` omits the server
+(§14.3, split fields) with the `lossy` diagnostic `acf.support.degraded`
+naming the server: enabling it on that host takes a changed declaration.
+Timeouts are `descriptive`: a host without the matching per-server budget
+keeps its default. Claude's `timeout` has a 1000 ms minimum, so a shorter
+`toolMs` is dropped, never clamped; Claude's startup timeout is the
+process-wide `MCP_TIMEOUT`, which caplet does not set. OpenCode's
+per-server `timeout` bounds startup, listing and tool calls together and is
+not written. The pi-mcp-adapter `excludeTools` also hides a tool whose name
+differs only in `-` versus `_` or equals a prefixed form, so it never hides
+fewer tools than declared. `tools.promoted` has no size limit; per-host
+budgets belong to the host. Claude `alwaysLoad` and OpenCode's per-server
+code mode apply to a whole server and are not written for it.
 
 The Claude `cwd` refusal is verified (Claude 2.1.97): Claude ignores the
 key and a POSIX `cd` wrapper would change the executed command and fail on
@@ -1934,6 +1979,13 @@ Only `descriptive` and `granting` fields MAY be degraded. A `restricting`
 or `functional` field is native, translated, or refused, because dropping a
 restriction widens what the agent may do and dropping a functional field
 changes what the component does without notice.
+
+A field whose effect has a restricting part and a descriptive part is split
+into two rows, one per part, each with its own class and cells. MCP
+`enabled: false` is the example: "the server does not start" is
+`restricting` and translates to omitting the server on a host without a
+disable switch; "the definition stays installed so the consumer can enable
+it" is `descriptive` and is degraded there with a `lossy` diagnostic.
 
 **Refusal.** When the cell for a declared field is a refusal, the writer
 omits the component for that target and emits the `error`

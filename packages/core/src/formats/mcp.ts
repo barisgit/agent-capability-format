@@ -123,16 +123,18 @@ const CLAUDE_CANONICAL_KEYS = ["type", "command", "args", "env", "url", "headers
 /**
  * A Claude plugin server (`.mcp.json` or manifest `mcpServers`). Claude expands its
  * placeholders in command, args, env, url and headers; `headersHelper`, OAuth, `ws` and any
- * placeholder other than the plugin root and data directory keep the server whole. Other
- * keys (`timeout`, ...) become Claude extras on the server. `cwd` stays omitted.
+ * placeholder other than the plugin root and data directory keep the server whole. `timeout`
+ * (tool timeout in milliseconds, at least 1000) becomes `timeouts.toolMs`; other keys
+ * (`alwaysLoad`, ...) become Claude extras on the server. `cwd` stays omitted.
  */
 export function projectClaudeServer(name: string, raw: unknown): ServerProjection {
   if (!isRecord(raw)) return invalid("server must be an object");
-  const extras = Object.fromEntries(
+  const native = Object.fromEntries(
     Object.entries(raw).filter(([key]) => !CLAUDE_CANONICAL_KEYS.includes(key)),
   );
-  const valueProblem = nativeValuesProblem("claude", "mcp", extras);
+  const valueProblem = nativeValuesProblem("claude", "mcp", native);
   if (valueProblem !== undefined) return invalid(valueProblem);
+  const { timeout, ...extras } = native;
   const stdio = raw.type === undefined || raw.type === "stdio";
   if (raw.headersHelper !== undefined) return pending("uses headersHelper", stdio);
   if (raw.oauth !== undefined) return pending("uses OAuth", stdio);
@@ -140,6 +142,7 @@ export function projectClaudeServer(name: string, raw: unknown): ServerProjectio
   const built = stdio ? claudeStdio(name, raw) : claudeRemote(name, raw);
   if (built.kind !== "server") return built;
   const { server } = built;
+  if (typeof timeout === "number") server.timeouts = { toolMs: timeout };
   if (Object.keys(extras).length > 0)
     server.targets = withNativeExtras(undefined, "claude", extras);
   return named(name, server, stdio);

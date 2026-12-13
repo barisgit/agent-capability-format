@@ -1,0 +1,36 @@
+# acf:begin mcp_servers.denied
+[mcp_servers.denied]
+command = "denied-server"
+disabled_tools = ["delete"]
+# acf:end mcp_servers.denied
+
+# acf:begin mcp_servers.dormant
+[mcp_servers.dormant]
+command = "dormant-server"
+enabled = false
+# acf:end mcp_servers.dormant
+
+# acf:begin mcp_servers.filtered
+[mcp_servers.filtered]
+command = "filtered-server"
+enabled_tools = ["search", "fetch"]
+disabled_tools = ["fetch"]
+# acf:end mcp_servers.filtered
+
+# acf:begin mcp_servers.promoted
+[mcp_servers.promoted]
+url = "https://mcp.example.com/promoted"
+# acf:end mcp_servers.promoted
+
+# acf:begin mcp_servers.quick
+[mcp_servers.quick]
+url = "https://mcp.example.com/quick"
+tool_timeout_sec = 0.5
+# acf:end mcp_servers.quick
+
+# acf:begin mcp_servers.slow
+[mcp_servers.slow]
+url = "https://mcp.example.com/slow"
+startup_timeout_ms = 15000
+tool_timeout_sec = 30
+# acf:end mcp_servers.slow

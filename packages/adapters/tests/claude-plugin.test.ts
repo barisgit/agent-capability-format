@@ -366,3 +366,19 @@ test("a capability with nothing for a Claude plugin to carry gets no plugin", as
     empty: [],
   });
 });
+
+test("a disabled server is left out of the Claude plugin with a lossy diagnostic", async () => {
+  const capability = capabilityModel({
+    skills: [skillFacet({ name: "review", description: "Review a change" })],
+    servers: [
+      { name: "dormant", transport: "stdio", command: "node", enabled: false },
+      { name: "live", transport: "http", url: "https://mcp.example.com/live" },
+    ],
+  });
+  const result = await emitModel(claudeAdapter, capability, INSTALL_ROOT, {});
+  const mcp = result.diffs.find((diff) => diff.path.endsWith(".mcp.json"));
+  expect(Object.keys(JSON.parse(String(mcp?.after)).mcpServers)).toEqual(["live"]);
+  expect(
+    result.diagnostics.map((item) => [item.severity, item.code, item.data?.component]),
+  ).toEqual([["lossy", "acf.support.degraded", "dormant"]]);
+});

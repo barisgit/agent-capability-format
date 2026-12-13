@@ -1,0 +1,23 @@
+{
+  "mcp": {
+    "dormant": {
+      "type": "local",
+      "command": [
+        "dormant-server"
+      ],
+      "enabled": false
+    },
+    "promoted": {
+      "type": "remote",
+      "url": "https://mcp.example.com/promoted"
+    },
+    "quick": {
+      "type": "remote",
+      "url": "https://mcp.example.com/quick"
+    },
+    "slow": {
+      "type": "remote",
+      "url": "https://mcp.example.com/slow"
+    }
+  }
+}

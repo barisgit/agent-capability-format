@@ -161,6 +161,7 @@ function sharedRendering(
     diagnostics: [],
     outcomes: [],
     refused: false,
+    declared: new Set(),
   };
   for (const rendering of renderings) {
     if (!mergeInto(merged.frontmatter, rendering.frontmatter)) return null;

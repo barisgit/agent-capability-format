@@ -679,6 +679,9 @@ export type McpServer = McpServerBase & McpTransport
 type McpServerBase = {
   name: Slug
   description?: string
+  enabled?: boolean                                  // false: installed, not started
+  tools?: { enabled?: string[]; disabled?: string[]; promoted?: string[] } // exact names; enabled non-empty
+  timeouts?: { startupMs?: number; toolMs?: number }  // positive integer ms
   only?: TargetId[]
   except?: TargetId[]
   targets?: TargetExtensions
@@ -1213,6 +1216,13 @@ instructions), and `hooks.ts`. The Claude plugin writer is
   cleaned up by the refusal. Foreign Claude-plugin hooks bypass this gate
   as native remainder and are preserved by the plugin writer. Native hook
   delivery remains in `claude-loose-hooks-repair` and the Codex hooks backlog.
+- **MCP server policy.** `renderNativeMcpServer` consults the
+  `mcp.enabled=false`, `mcp.enabled=false.definition`, `mcp.tools.*`,
+  `mcp.timeouts.*` and `mcp.tools.promoted` rows and writes the carried values
+  in the target's spelling (`policyEntry`). A disabled server whose
+  restricting row translates to omission gets a null entry without a refusal;
+  `toolMs` under 1000 uses the `mcp.timeouts.toolMs=below-1000` row. The SDK
+  `McpServerView` exposes the same fields for direct consumers.
 - **MCP files.** `mcpPathFor` in `packages/adapters/src/common/mcp.ts` is
   the one place that maps target and scope to the MCP config file (SPEC
   §22.5). Codex entries live between `# acf:begin <name>` and

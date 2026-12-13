@@ -67,6 +67,47 @@ const mcpCapability = capabilityModel({
   ] satisfies McpServer[],
 });
 
+/**
+ * One server per policy field, so a refused tool filter blocks only its own server: disable,
+ * allow- and denylist, denylist alone, timeouts above and below Claude's 1000 ms minimum, and
+ * promoted tools.
+ */
+const policyCapability = capabilityModel({
+  servers: [
+    { name: "dormant", transport: "stdio", command: "dormant-server", enabled: false },
+    {
+      name: "filtered",
+      transport: "stdio",
+      command: "filtered-server",
+      tools: { enabled: ["search", "fetch"], disabled: ["fetch"] },
+    },
+    {
+      name: "denied",
+      transport: "stdio",
+      command: "denied-server",
+      tools: { disabled: ["delete"] },
+    },
+    {
+      name: "slow",
+      transport: "http",
+      url: "https://mcp.example.com/slow",
+      timeouts: { startupMs: 15000, toolMs: 30000 },
+    },
+    {
+      name: "quick",
+      transport: "http",
+      url: "https://mcp.example.com/quick",
+      timeouts: { toolMs: 500 },
+    },
+    {
+      name: "promoted",
+      transport: "http",
+      url: "https://mcp.example.com/promoted",
+      tools: { promoted: ["search"] },
+    },
+  ] satisfies McpServer[],
+});
+
 /** Emitted files relative to the project (relative diff paths already are), plus the report. */
 function goldenTree(result: EmitResult): GoldenTree {
   const files: Record<string, string> = {};
@@ -104,6 +145,14 @@ for (const target of Object.keys(writers)) {
   test(`MCP golden for ${target}`, async () => {
     const result = await emitFor(target, mcpCapability, [target]);
     await assertGoldenTree(goldenTree(result), goldenCase(testsDir, `mcp-${target}`).expected);
+  });
+
+  test(`MCP server policy golden for ${target}`, async () => {
+    const result = await emitFor(target, policyCapability, [target]);
+    await assertGoldenTree(
+      goldenTree(result),
+      goldenCase(testsDir, `mcp-policy-${target}`).expected,
+    );
   });
 }
 

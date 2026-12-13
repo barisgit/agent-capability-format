@@ -146,17 +146,22 @@ export function packageRefused(
  * Diagnostic for an inline extra of `extra.owner` that is not emitted to `subject.target`:
  * `acf.extras.dropped` (lossy), or `acf.support.refused` when the registry classifies the
  * extra's value as restricting and the target carries no core equivalent (capability-model-
- * layers, Dropping extras elsewhere). Unknown keys count as `unclassified`. Pass the authored
- * `value`; without it the key's strictest value class applies (`nativeKeyClass`).
+ * layers, Dropping extras elsewhere). The equivalent counts only when the component sets it:
+ * `declared` holds the core fields it sets. Unknown keys count as `unclassified`. Pass the
+ * authored `value`; without it the key's strictest value class applies (`nativeKeyClass`).
  */
 export function extraDropped(
   subject: SupportSubject & { family: InteropFamily },
   extra: { owner: TargetId; key: string; value?: unknown },
+  declared: ReadonlySet<string> = new Set(),
 ): Diagnostic {
   const info = nativeKeyInfo(extra.owner, subject.family, extra.key);
   const source = `targets.${extra.owner}.native.${extra.key}`;
   const keyClass = nativeKeyClass(info, extra.value);
-  if (keyClass === "restricting" && !carriesCoreEquivalent(subject, info?.generatedFrom)) {
+  const equivalent = info?.generatedFrom;
+  const carried =
+    equivalent !== undefined && declared.has(equivalent) && carriesField(subject, equivalent);
+  if (keyClass === "restricting" && !carried) {
     return refusal(
       subject,
       source,
@@ -255,8 +260,8 @@ function cellFor(subject: SupportSubject, field: string): SupportCell | undefine
   return supportCell(field, subject.target, subject.carrier ?? carriersOf(subject.target).default);
 }
 
-function carriesCoreEquivalent(subject: SupportSubject, field: string | undefined): boolean {
-  if (field === undefined || findFieldSupport(field) === undefined) return false;
+function carriesField(subject: SupportSubject, field: string): boolean {
+  if (findFieldSupport(field) === undefined) return false;
   const kind = cellFor(subject, field)?.kind;
   return kind === "native" || kind === "translated";
 }

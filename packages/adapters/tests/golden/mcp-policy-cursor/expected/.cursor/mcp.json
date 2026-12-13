@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "promoted": {
+      "url": "https://mcp.example.com/promoted"
+    },
+    "quick": {
+      "url": "https://mcp.example.com/quick"
+    },
+    "slow": {
+      "url": "https://mcp.example.com/slow"
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server denied is blocked for cursor by mcp.tools.disabled: cursor cannot honor mcp.tools.disabled: Cursor documents no per-server tool filter. Recovery: exclude: { mcp: [denied] } or except: [cursor]",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "denied",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.disabled",
+        "consequence": "MCP server denied is not installed for cursor",
+        "recovery": "exclude: { mcp: [denied] } or except: [cursor]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "cursor: the disabled server is not installed, so enabling it takes a changed declaration instead of a host switch (mcp.enabled=false.definition on MCP server dormant)",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "dormant",
+        "dropped": "mcp.enabled=false.definition"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for cursor by mcp.tools.enabled: cursor cannot honor mcp.tools.enabled: Cursor documents no per-server tool filter. Recovery: exclude: { mcp: [filtered] } or except: [cursor]",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.enabled",
+        "consequence": "MCP server filtered is not installed for cursor",
+        "recovery": "exclude: { mcp: [filtered] } or except: [cursor]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for cursor by mcp.tools.disabled: cursor cannot honor mcp.tools.disabled: Cursor documents no per-server tool filter. Recovery: exclude: { mcp: [filtered] } or except: [cursor]",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.disabled",
+        "consequence": "MCP server filtered is not installed for cursor",
+        "recovery": "exclude: { mcp: [filtered] } or except: [cursor]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "cursor: Cursor has no per-tool promotion, so the tools load as the host decides (mcp.tools.promoted on MCP server promoted)",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "promoted",
+        "dropped": "mcp.tools.promoted"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "cursor: Cursor has no per-server tool-call timeout, so its default applies (mcp.timeouts.toolMs=below-1000 on MCP server quick)",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "quick",
+        "dropped": "mcp.timeouts.toolMs=below-1000"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "cursor: Cursor has no per-server startup timeout, so its default applies (mcp.timeouts.startupMs on MCP server slow)",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.startupMs"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "cursor: Cursor has no per-server tool-call timeout, so its default applies (mcp.timeouts.toolMs on MCP server slow)",
+      "targetId": "cursor",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.toolMs"
+      },
+      "family": "mcp"
+    }
+  ],
+  "outcomes": [
+    {
+      "capability": "demo",
+      "target": "cursor",
+      "family": "mcp",
+      "component": "dormant",
+      "outcome": "translated",
+      "source": "mcp.enabled=false",
+      "consequence": "the server is not written, so it does not start"
+    }
+  ]
+}

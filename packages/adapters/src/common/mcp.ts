@@ -59,7 +59,10 @@ export type McpPlaceholderValues = {
 
 /** An MCP server rendered for one target and carrier. */
 export type NativeMcpServer = ComponentReport & {
-  /** The server entry in the target's spelling; null when the server is refused. */
+  /**
+   * The server entry in the target's spelling; null when the server is refused, or disabled on a
+   * target without a native disable switch, where omitting it keeps it from starting.
+   */
   entry: Record<string, unknown> | null;
   /** True when the written entry references the capability data directory. */
   usesDataDir: boolean;
@@ -100,10 +103,17 @@ export function renderNativeMcpServer(
     component: server.name,
   };
   const report = emptyReport();
+  const considered = (field: string) => considerField(report, subject, field)?.kind;
   const carried = (field: string): boolean => {
-    const kind = considerField(report, subject, field)?.kind;
+    const kind = considered(field);
     return kind === "native" || kind === "translated";
   };
+  // Where disabling means not writing the server, none of its other fields is consulted.
+  if (server.enabled === false) {
+    const kind = considered("mcp.enabled=false");
+    considered("mcp.enabled=false.definition");
+    if (kind === "translated") return { ...report, entry: null, usesDataDir: false };
+  }
   const substitute = (value: string): string =>
     substitutePlaceholders(value, values).replaceAll(DATA_DIR, values.dataDir);
   // Placeholder rows refine a carried field; a refused placeholder refuses the whole server.
@@ -141,6 +151,8 @@ export function renderNativeMcpServer(
     }
   }
 
+  const policy = serverPolicy(server, carried);
+
   const extras: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(nativeExtras(server.targets, target))) {
     // Core fields own their generated keys; validation reports an extra that repeats one.
@@ -157,7 +169,11 @@ export function renderNativeMcpServer(
   ].some((value) => value?.includes(values.dataDir) === true);
   const entry = report.refused
     ? null
-    : { ...dialectEntry(target, server.transport, fields), ...extras };
+    : {
+        ...dialectEntry(target, server.transport, fields),
+        ...policyEntry(target, policy),
+        ...extras,
+      };
   return { ...report, entry, usesDataDir: entry !== null && usesDataDir };
 }
 
@@ -415,6 +431,63 @@ function dialectEntry(
       return defined({ type: "remote", url, headers });
     default:
       return defined({ url, headers });
+  }
+}
+
+/** Server policy values a target's cells carry. */
+type Policy = {
+  enabled?: false;
+  toolsEnabled?: string[];
+  toolsDisabled?: string[];
+  startupMs?: number;
+  toolMs?: number;
+  toolsPromoted?: string[];
+};
+
+/**
+ * Consults the support cell of every policy field `server` sets and keeps the values the target
+ * carries. A disabled server reaches here only where the target has a disable switch.
+ */
+function serverPolicy(server: McpServer, carried: (field: string) => boolean): Policy {
+  const policy: Policy = {};
+  if (server.enabled === false) policy.enabled = false;
+  const { tools, timeouts } = server;
+  if (tools?.enabled !== undefined && carried("mcp.tools.enabled"))
+    policy.toolsEnabled = tools.enabled;
+  if (tools?.disabled !== undefined && carried("mcp.tools.disabled"))
+    policy.toolsDisabled = tools.disabled;
+  if (timeouts?.startupMs !== undefined && carried("mcp.timeouts.startupMs"))
+    policy.startupMs = timeouts.startupMs;
+  const toolMs = timeouts?.toolMs;
+  if (toolMs !== undefined) {
+    const field = toolMs < 1000 ? "mcp.timeouts.toolMs=below-1000" : "mcp.timeouts.toolMs";
+    if (carried(field)) policy.toolMs = toolMs;
+  }
+  if (tools?.promoted !== undefined && carried("mcp.tools.promoted"))
+    policy.toolsPromoted = tools.promoted;
+  return policy;
+}
+
+/** The carried policy values in each target's spelling (field-support server policy rows). */
+function policyEntry(target: TargetId, policy: Policy): Record<string, unknown> {
+  const { enabled, toolsEnabled, toolsDisabled, startupMs, toolMs, toolsPromoted } = policy;
+  switch (target) {
+    case "claude":
+      return defined({ timeout: toolMs });
+    case "codex":
+      return defined({
+        enabled,
+        enabled_tools: toolsEnabled,
+        disabled_tools: toolsDisabled,
+        startup_timeout_ms: startupMs,
+        tool_timeout_sec: toolMs === undefined ? undefined : toolMs / 1000,
+      });
+    case "opencode":
+      return defined({ enabled });
+    case "pi":
+      return defined({ excludeTools: toolsDisabled, promotedTools: toolsPromoted });
+    default:
+      return {};
   }
 }
 

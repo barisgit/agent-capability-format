@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "codex: Codex has no per-tool promotion, so the tools load as the host decides (mcp.tools.promoted on MCP server promoted)",
+      "targetId": "codex",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "promoted",
+        "dropped": "mcp.tools.promoted"
+      },
+      "family": "mcp"
+    }
+  ],
+  "outcomes": [
+    {
+      "capability": "demo",
+      "target": "codex",
+      "family": "mcp",
+      "component": "quick",
+      "outcome": "translated",
+      "source": "mcp.timeouts.toolMs=below-1000",
+      "consequence": "tool_timeout_sec is the value divided by 1000"
+    },
+    {
+      "capability": "demo",
+      "target": "codex",
+      "family": "mcp",
+      "component": "slow",
+      "outcome": "translated",
+      "source": "mcp.timeouts.toolMs",
+      "consequence": "tool_timeout_sec is the value divided by 1000"
+    }
+  ]
+}

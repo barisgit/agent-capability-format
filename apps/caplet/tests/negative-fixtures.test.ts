@@ -98,6 +98,34 @@ const fixtures: NegativeFixture[] = [
     refused: [{ target: "claude", source: "mcp.cwd", mentions: "directory" }],
     forbidden: ["server.js"],
   },
+  // Tool filters live outside the server entry on these hosts, in consumer-owned policy caplet
+  // does not edit, so the server is refused and no permission rule stands in for the filter.
+  ...(["plugin", "loose"] as const).map(
+    (carrier): NegativeFixture => ({
+      id: carrier === "plugin" ? "mcp-tool-filters-claude" : "mcp-tool-filters-claude-loose",
+      source: "acf-tool-filters",
+      targets: ["claude"],
+      claudeCarrier: carrier,
+      refused: [
+        { target: "claude", source: "mcp.tools.enabled" },
+        { target: "claude", source: "mcp.tools.disabled" },
+      ],
+      forbidden: ["search-server", "delete_index"],
+    }),
+  ),
+  {
+    id: "mcp-tool-filters-loose",
+    source: "acf-tool-filters",
+    targets: ["cursor", "opencode", "pi"],
+    refused: [
+      { target: "cursor", source: "mcp.tools.enabled" },
+      { target: "cursor", source: "mcp.tools.disabled" },
+      { target: "opencode", source: "mcp.tools.enabled" },
+      { target: "opencode", source: "mcp.tools.disabled" },
+      { target: "pi", source: "mcp.tools.enabled" },
+    ],
+    forbidden: ["search-server", "delete_index"],
+  },
 ];
 
 /** caplet's own state under `.agents`, which every apply writes. */

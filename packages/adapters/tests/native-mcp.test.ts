@@ -105,20 +105,37 @@ test("Codex required extra reaches only the Codex entry", async () => {
   }
 });
 
-test("a server disabled on its own target is refused, not started, elsewhere", async () => {
-  for (const owner of ["codex", "opencode"] as const) {
-    const server: McpServer = { ...stdio, targets: { [owner]: { native: { enabled: false } } } };
-    const own = await emitServers(owner, [server]);
-    expect(serverEntry(owner, own.config, "tools")?.enabled).toBe(false);
-    for (const target of ["claude", "codex", "cursor", "opencode", "pi"]) {
-      if (target === owner) continue;
-      const { result, config } = await emitServers(target, [server]);
-      expect(serverEntry(target, config, "tools")).toBeUndefined();
-      expect(withCode(result, "acf.support.refused").map((d) => d.data?.source)).toEqual([
-        `targets.${owner}.native.enabled`,
-      ]);
-    }
+test("a disabled server keeps its definition where the host has a switch and is omitted elsewhere", async () => {
+  const server: McpServer = { ...stdio, enabled: false };
+  for (const target of ["codex", "opencode"]) {
+    const { result, config } = await emitServers(target, [server]);
+    expect(serverEntry(target, config, "tools")?.enabled).toBe(false);
+    expect(result.diagnostics).toEqual([]);
   }
+  for (const target of ["claude", "cursor", "pi"]) {
+    const { result, config } = await emitServers(target, [server]);
+    expect(serverEntry(target, config, "tools")).toBeUndefined();
+    expect(withCode(result, "acf.support.refused")).toEqual([]);
+    const [loss] = withCode(result, "acf.support.degraded");
+    expect(loss?.severity).toBe("lossy");
+    expect(loss?.message).toContain("tools");
+    expect(loss?.message).toContain("changed declaration");
+  }
+});
+
+test("a disabled server with a tool filter is omitted, not refused, where disabling omits it", async () => {
+  const server: McpServer = { ...stdio, enabled: false, tools: { enabled: ["search"] } };
+  for (const target of ["claude", "cursor", "pi"]) {
+    const { result, config } = await emitServers(target, [server]);
+    expect(serverEntry(target, config, "tools")).toBeUndefined();
+    expect(withCode(result, "acf.support.refused")).toEqual([]);
+    expect(withCode(result, "acf.support.degraded")).toHaveLength(1);
+  }
+  const { config } = await emitServers("codex", [server]);
+  expect(serverEntry("codex", config, "tools")).toMatchObject({
+    enabled: false,
+    enabled_tools: ["search"],
+  });
 });
 
 test("Codex servers live in a marked config.toml table that keeps user settings", async () => {

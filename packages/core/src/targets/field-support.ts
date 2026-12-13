@@ -359,6 +359,11 @@ function remotePlaceholderRow(id: string, placeholder: PathPlaceholder): FieldSu
   );
 }
 
+const CLAUDE_TOOL_FILTER =
+  "Claude has no per-server tool filter in the server entry; its permission rules are consumer-owned settings caplet does not edit and do not hide tools";
+const OPENCODE_TIMEOUT =
+  "OpenCode's per-server timeout in opencode.json bounds startup, tool listing and tool calls together, so caplet does not write it and OpenCode's default applies";
+
 const mcpFields: FieldSupport[] = [
   field("mcp", "mcp.transport=stdio", "functional", {
     ...claude(native("command", SRC.claudeMcp)),
@@ -446,7 +451,122 @@ const mcpFields: FieldSupport[] = [
     capletDataDir,
   ),
   cwdPlaceholderRow(`mcp.cwd=${acfDataDirPlaceholder}`, capletDataDir),
+  ...serverPolicyFields(),
 ];
+
+/**
+ * Server enablement, tool filters, timeouts and promoted tools (canonical-skill-mcp-extensions,
+ * canonical-mcp). Policy a host keeps outside the server entry (Claude permissions and
+ * `disabledMcpServers`, OpenCode `permission`) is consumer-owned and never written, so a
+ * restricting filter is refused there; `enabled: false` splits into the restricting "does not
+ * start", which omitting the server keeps, and the descriptive dormant definition, which it loses.
+ */
+function serverPolicyFields(): FieldSupport[] {
+  const omitted = (source: string) =>
+    translated("the server is not written, so it does not start", source);
+  const dormantLost = (source: string) =>
+    degraded(
+      "the disabled server is not installed, so enabling it takes a changed declaration instead of a host switch",
+      source,
+    );
+  const noToolFilter = (reason: string, source: string): SupportCell =>
+    refused(reason, source, "mcp-tool-filters-loose");
+  const claudeToolFilter: Pick<Row, "claudePlugin" | "claudeLoose"> = {
+    claudePlugin: refused(CLAUDE_TOOL_FILTER, SRC.claudeMcp, "mcp-tool-filters-claude"),
+    claudeLoose: refused(CLAUDE_TOOL_FILTER, SRC.claudeMcp, "mcp-tool-filters-claude-loose"),
+  };
+  const cursorToolFilter = noToolFilter(
+    "Cursor documents no per-server tool filter",
+    SRC.cursorMcp,
+  );
+  const opencodeToolFilter = noToolFilter(
+    "OpenCode filters MCP tools only through the top-level permission and tools settings, which are consumer policy outside the server entry",
+    SRC.opencodeMcp,
+  );
+  const noTimeout = (host: string, kind: string, source: string) =>
+    degraded(`${host} has no per-server ${kind} timeout, so its default applies`, source);
+  const toolTimeoutElsewhere = {
+    codex: translated("tool_timeout_sec is the value divided by 1000", SRC.codexMcp),
+    cursor: noTimeout("Cursor", "tool-call", SRC.cursorMcp),
+    opencode: degraded(OPENCODE_TIMEOUT, SRC.opencodeMcp),
+    pi: noTimeout("pi-mcp-adapter", "tool-call", SRC.mcpTable),
+  };
+  const notPromoted = (reason: string, source: string) =>
+    degraded(`${reason}, so the tools load as the host decides`, source);
+  return [
+    field("mcp", "mcp.enabled=false", "restricting", {
+      ...claude(omitted(SRC.claudeMcpExpansion)),
+      codex: native("enabled = false", SRC.codexMcp),
+      cursor: omitted(SRC.cursorMcp),
+      opencode: native("enabled: false", SRC.opencodeMcp),
+      pi: omitted(SRC.mcpTable),
+    }),
+    field("mcp", "mcp.enabled=false.definition", "descriptive", {
+      ...claude(dormantLost(SRC.claudeMcpExpansion)),
+      codex: native("enabled = false", SRC.codexMcp),
+      cursor: dormantLost(SRC.cursorMcp),
+      opencode: native("enabled: false", SRC.opencodeMcp),
+      pi: dormantLost(SRC.mcpTable),
+    }),
+    field("mcp", "mcp.tools.enabled", "restricting", {
+      ...claudeToolFilter,
+      codex: native("enabled_tools", SRC.codexMcp),
+      cursor: cursorToolFilter,
+      opencode: opencodeToolFilter,
+      pi: noToolFilter("pi-mcp-adapter has no tool allowlist", SRC.mcpTable),
+    }),
+    field("mcp", "mcp.tools.disabled", "restricting", {
+      ...claudeToolFilter,
+      codex: native("disabled_tools", SRC.codexMcp),
+      cursor: cursorToolFilter,
+      opencode: opencodeToolFilter,
+      pi: native("excludeTools", SRC.mcpTable, {
+        condition:
+          "it also hides a tool whose name differs only in - versus _ or equals a prefixed form, so it never hides fewer tools",
+      }),
+    }),
+    field("mcp", "mcp.timeouts.startupMs", "descriptive", {
+      ...claude(
+        degraded(
+          "Claude's startup timeout is the process-wide MCP_TIMEOUT, which caplet does not set, so its default applies",
+          SRC.claudeMcpExpansion,
+        ),
+      ),
+      codex: native("startup_timeout_ms", SRC.codexMcp),
+      cursor: noTimeout("Cursor", "startup", SRC.cursorMcp),
+      opencode: degraded(OPENCODE_TIMEOUT, SRC.opencodeMcp),
+      pi: noTimeout("pi-mcp-adapter", "startup", SRC.mcpTable),
+    }),
+    field("mcp", "mcp.timeouts.toolMs", "descriptive", {
+      ...claude(native("timeout", SRC.claudeMcp, { condition: "at least 1000 ms" })),
+      ...toolTimeoutElsewhere,
+    }),
+    field("mcp", "mcp.timeouts.toolMs=below-1000", "descriptive", {
+      ...claude(
+        degraded(
+          "Claude's timeout has a 1000 ms minimum, so a shorter tool timeout is not written and Claude's default applies",
+          SRC.claudeMcp,
+        ),
+      ),
+      ...toolTimeoutElsewhere,
+    }),
+    field("mcp", "mcp.tools.promoted", "descriptive", {
+      ...claude(
+        notPromoted(
+          "Claude's alwaysLoad loads every tool of a server, not chosen ones",
+          SRC.claudeMcp,
+        ),
+      ),
+      codex: notPromoted("Codex has no per-tool promotion", SRC.codexMcp),
+      cursor: notPromoted("Cursor has no per-tool promotion", SRC.cursorMcp),
+      opencode: notPromoted(
+        "OpenCode's codemode switch applies to a whole server, not chosen tools",
+        SRC.opencodeMcp,
+      ),
+      pi: native("promotedTools", SRC.mcpTable),
+    }),
+  ];
+}
 
 /** Package metadata has one destination in this change: the Claude plugin manifest. */
 function packageField(id: string, cell: SupportCell): FieldSupport {

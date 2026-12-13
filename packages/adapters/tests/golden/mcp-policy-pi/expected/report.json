@@ -1,0 +1,94 @@
+{
+  "diagnostics": [
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "pi: the disabled server is not installed, so enabling it takes a changed declaration instead of a host switch (mcp.enabled=false.definition on MCP server dormant)",
+      "targetId": "pi",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "dormant",
+        "dropped": "mcp.enabled=false.definition"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for pi by mcp.tools.enabled: pi cannot honor mcp.tools.enabled: pi-mcp-adapter has no tool allowlist. Recovery: exclude: { mcp: [filtered] } or except: [pi]",
+      "targetId": "pi",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.enabled",
+        "consequence": "MCP server filtered is not installed for pi",
+        "recovery": "exclude: { mcp: [filtered] } or except: [pi]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "pi: pi-mcp-adapter has no per-server tool-call timeout, so its default applies (mcp.timeouts.toolMs=below-1000 on MCP server quick)",
+      "targetId": "pi",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "quick",
+        "dropped": "mcp.timeouts.toolMs=below-1000"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "pi: pi-mcp-adapter has no per-server startup timeout, so its default applies (mcp.timeouts.startupMs on MCP server slow)",
+      "targetId": "pi",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.startupMs"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "pi: pi-mcp-adapter has no per-server tool-call timeout, so its default applies (mcp.timeouts.toolMs on MCP server slow)",
+      "targetId": "pi",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.toolMs"
+      },
+      "family": "mcp"
+    }
+  ],
+  "outcomes": [
+    {
+      "capability": "demo",
+      "target": "pi",
+      "family": "mcp",
+      "component": "dormant",
+      "outcome": "translated",
+      "source": "mcp.enabled=false",
+      "consequence": "the server is not written, so it does not start"
+    }
+  ]
+}

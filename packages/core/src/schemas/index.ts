@@ -181,9 +181,24 @@ export const hookFileSchema = z.object({
     .optional(),
 });
 
+const toolNamesSchema = z.array(z.string().min(1));
+const positiveMsSchema = z.number().int().positive();
+
 const mcpServerBaseSchema = withOnlyExcept({
   name: slugSchema,
   description: z.string().optional(),
+  enabled: z.boolean().optional(),
+  tools: z
+    .strictObject({
+      // An empty allowlist would mean no tools on some hosts and all on others; use enabled: false.
+      enabled: toolNamesSchema.min(1).optional(),
+      disabled: toolNamesSchema.optional(),
+      promoted: toolNamesSchema.optional(),
+    })
+    .optional(),
+  timeouts: z
+    .strictObject({ startupMs: positiveMsSchema.optional(), toolMs: positiveMsSchema.optional() })
+    .optional(),
   targets: targetsSchema.optional(),
 });
 

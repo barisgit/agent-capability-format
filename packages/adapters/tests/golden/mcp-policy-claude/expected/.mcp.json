@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "promoted": {
+      "type": "http",
+      "url": "https://mcp.example.com/promoted"
+    },
+    "quick": {
+      "type": "http",
+      "url": "https://mcp.example.com/quick"
+    },
+    "slow": {
+      "type": "http",
+      "url": "https://mcp.example.com/slow",
+      "timeout": 30000
+    }
+  }
+}

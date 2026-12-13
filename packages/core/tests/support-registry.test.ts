@@ -54,6 +54,14 @@ const MCP_FIELDS = [
   `mcp.args=${DATA}`,
   `mcp.env=${DATA}`,
   `mcp.cwd=${DATA}`,
+  "mcp.enabled=false",
+  "mcp.enabled=false.definition",
+  "mcp.tools.enabled",
+  "mcp.tools.disabled",
+  "mcp.timeouts.startupMs",
+  "mcp.timeouts.toolMs",
+  "mcp.timeouts.toolMs=below-1000",
+  "mcp.tools.promoted",
 ];
 const PACKAGE_FIELDS = [
   "package.name",
@@ -161,7 +169,10 @@ test("nativeKeyInfo classifies native keys with their core source or pending cor
   });
   expect(nativeKeyInfo("codex", "mcp", "enabled_tools")).toMatchObject({
     class: "restricting",
-    pending: { coreField: "mcp.tools.enabled" },
+    generatedFrom: "mcp.tools.enabled",
+  });
+  expect(nativeKeyInfo("claude", "mcp", "alwaysLoad")).toMatchObject({
+    pending: { coreField: "mcp.tools.loading" },
   });
   expect(nativeKeyInfo("claude", "package", "dependencies")).toMatchObject({
     pending: { coreField: "package.dependencies" },

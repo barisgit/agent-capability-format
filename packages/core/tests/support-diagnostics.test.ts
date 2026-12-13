@@ -160,8 +160,18 @@ describe("support diagnostics derived from registry cells", () => {
     const diagnostic = extraDropped(
       { ...review, target: "pi" },
       { owner: "claude", key: "disable-model-invocation" },
+      new Set(["skill.invocation.model=false"]),
     );
     expect(diagnostic.code).toBe("acf.extras.dropped");
+  });
+
+  test("a restricting extra counts as carried only when the component sets its core field", () => {
+    const server = { capability: "tools", family: "mcp", component: "db", target: "pi" } as const;
+    const extra = { owner: "codex", key: "disabled_tools", value: ["delete"] } as const;
+    expect(extraDropped(server, extra).code).toBe("acf.support.refused");
+    expect(extraDropped(server, extra, new Set(["mcp.tools.disabled"])).code).toBe(
+      "acf.extras.dropped",
+    );
   });
 
   test("a disabling extra refuses the server on targets without an equivalent", () => {

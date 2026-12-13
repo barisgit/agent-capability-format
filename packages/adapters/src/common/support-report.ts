@@ -27,6 +27,8 @@ export type ComponentReport = {
   outcomes: ComponentOutcome[];
   /** True when a support cell or a restricting foreign extra refuses the component. */
   refused: boolean;
+  /** The core fields the component sets, as passed to `considerField`. */
+  declared: Set<string>;
 };
 
 /** Diagnostics and outcomes a writer accumulates across the components of one capability. */
@@ -34,7 +36,7 @@ export type EmitReport = Pick<ComponentReport, "diagnostics" | "outcomes">;
 
 /** An empty report to fill with `considerField` and `reportForeignExtras`. */
 export function emptyReport(): ComponentReport {
-  return { diagnostics: [], outcomes: [], refused: false };
+  return { diagnostics: [], outcomes: [], refused: false, declared: new Set() };
 }
 
 /**
@@ -47,6 +49,7 @@ export function considerField(
   subject: SupportSubject,
   field: string,
 ): SupportCell | undefined {
+  report.declared.add(field);
   const diagnostic = supportDiagnostic(subject, field);
   if (diagnostic !== undefined) {
     report.diagnostics.push(diagnostic);
@@ -94,7 +97,7 @@ export function reportForeignExtras(
   for (const dialect of extrasDialects(targets)) {
     if (dialect === subject.target) continue;
     for (const [key, value] of Object.entries(nativeExtras(targets, dialect))) {
-      const diagnostic = extraDropped(subject, { owner: dialect, key, value });
+      const diagnostic = extraDropped(subject, { owner: dialect, key, value }, report.declared);
       report.diagnostics.push(diagnostic);
       if (diagnostic.code === "acf.support.refused") report.refused = true;
     }

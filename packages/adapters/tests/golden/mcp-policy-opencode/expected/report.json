@@ -1,0 +1,150 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server denied is blocked for opencode by mcp.tools.disabled: opencode cannot honor mcp.tools.disabled: OpenCode filters MCP tools only through the top-level permission and tools settings, which are consumer policy outside the server entry. Recovery: exclude: { mcp: [denied] } or except: [opencode]",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "denied",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.disabled",
+        "consequence": "MCP server denied is not installed for opencode",
+        "recovery": "exclude: { mcp: [denied] } or except: [opencode]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for opencode by mcp.tools.enabled: opencode cannot honor mcp.tools.enabled: OpenCode filters MCP tools only through the top-level permission and tools settings, which are consumer policy outside the server entry. Recovery: exclude: { mcp: [filtered] } or except: [opencode]",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.enabled",
+        "consequence": "MCP server filtered is not installed for opencode",
+        "recovery": "exclude: { mcp: [filtered] } or except: [opencode]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for opencode by mcp.tools.disabled: opencode cannot honor mcp.tools.disabled: OpenCode filters MCP tools only through the top-level permission and tools settings, which are consumer policy outside the server entry. Recovery: exclude: { mcp: [filtered] } or except: [opencode]",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.disabled",
+        "consequence": "MCP server filtered is not installed for opencode",
+        "recovery": "exclude: { mcp: [filtered] } or except: [opencode]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "opencode: OpenCode's codemode switch applies to a whole server, not chosen tools, so the tools load as the host decides (mcp.tools.promoted on MCP server promoted)",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "promoted",
+        "dropped": "mcp.tools.promoted"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "opencode: OpenCode's per-server timeout in opencode.json bounds startup, tool listing and tool calls together, so caplet does not write it and OpenCode's default applies (mcp.timeouts.toolMs=below-1000 on MCP server quick)",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "quick",
+        "dropped": "mcp.timeouts.toolMs=below-1000"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "opencode: OpenCode's per-server timeout in opencode.json bounds startup, tool listing and tool calls together, so caplet does not write it and OpenCode's default applies (mcp.timeouts.startupMs on MCP server slow)",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.startupMs"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "opencode: OpenCode's per-server timeout in opencode.json bounds startup, tool listing and tool calls together, so caplet does not write it and OpenCode's default applies (mcp.timeouts.toolMs on MCP server slow)",
+      "targetId": "opencode",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.toolMs"
+      },
+      "family": "mcp"
+    }
+  ],
+  "outcomes": [
+    {
+      "capability": "demo",
+      "target": "opencode",
+      "family": "mcp",
+      "component": "denied",
+      "outcome": "translated",
+      "source": "mcp.transport=stdio",
+      "consequence": "type: local with command as an array of the command and its args"
+    },
+    {
+      "capability": "demo",
+      "target": "opencode",
+      "family": "mcp",
+      "component": "dormant",
+      "outcome": "translated",
+      "source": "mcp.transport=stdio",
+      "consequence": "type: local with command as an array of the command and its args"
+    },
+    {
+      "capability": "demo",
+      "target": "opencode",
+      "family": "mcp",
+      "component": "filtered",
+      "outcome": "translated",
+      "source": "mcp.transport=stdio",
+      "consequence": "type: local with command as an array of the command and its args"
+    }
+  ]
+}

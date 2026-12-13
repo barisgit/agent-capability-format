@@ -99,6 +99,7 @@ export function renderNativeSkill(
     diagnostics: [],
     outcomes: [],
     refused: false,
+    declared: new Set(),
   };
   const metadata: Record<string, unknown> = {};
 

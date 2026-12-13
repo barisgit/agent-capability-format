@@ -135,6 +135,7 @@ test("a server another discovering target refuses keeps the skill out of the sha
         name: "search",
         transport: "stdio",
         command: "search-server",
+        // The server sets no tools.disabled, so Pi carries no equivalent and refuses it.
         targets: { codex: { native: { disabled_tools: ["delete"] } } },
       },
     ],

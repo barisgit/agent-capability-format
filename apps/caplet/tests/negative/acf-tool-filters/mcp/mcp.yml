@@ -1,0 +1,7 @@
+servers:
+  - name: search
+    transport: stdio
+    command: search-server
+    tools:
+      enabled: [search]
+      disabled: [delete_index]

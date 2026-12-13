@@ -86,8 +86,13 @@ export type McpServerView = {
   command?: string;
   args?: string[];
   env?: Record<string, string>;
+  cwd?: string;
   url?: string;
   headers?: Record<string, string>;
+  /** `false`: installed but not started until the consumer enables it. Absent means enabled. */
+  enabled?: boolean;
+  tools?: McpServer["tools"];
+  timeouts?: McpServer["timeouts"];
   targetExtensions?: unknown;
   diagnostics?: Diagnostic[];
 };
@@ -265,10 +270,14 @@ function mcpServerViews(
       view.command = server.command;
       if (server.args !== undefined) view.args = server.args;
       if (server.env !== undefined) view.env = server.env;
+      if (server.cwd !== undefined) view.cwd = server.cwd;
     } else {
       view.url = server.url;
       if (server.headers !== undefined) view.headers = server.headers;
     }
+    if (server.enabled !== undefined) view.enabled = server.enabled;
+    if (server.tools !== undefined) view.tools = server.tools;
+    if (server.timeouts !== undefined) view.timeouts = server.timeouts;
     addTargetExtensions(view, server.targets, opts.target);
     addDiagnostics(view, diagnosticsFor(capability, "mcp", mcp.path), opts.includeDiagnostics);
     return view;

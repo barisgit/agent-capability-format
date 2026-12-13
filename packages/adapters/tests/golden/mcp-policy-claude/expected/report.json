@@ -1,0 +1,132 @@
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server denied is blocked for claude by mcp.tools.disabled: claude cannot honor mcp.tools.disabled: Claude has no per-server tool filter in the server entry; its permission rules are consumer-owned settings caplet does not edit and do not hide tools. Recovery: exclude: { mcp: [denied] } or except: [claude]",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "denied",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.disabled",
+        "consequence": "MCP server denied is not installed for claude",
+        "recovery": "exclude: { mcp: [denied] } or except: [claude]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "claude: the disabled server is not installed, so enabling it takes a changed declaration instead of a host switch (mcp.enabled=false.definition on MCP server dormant)",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "dormant",
+        "dropped": "mcp.enabled=false.definition"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for claude by mcp.tools.enabled: claude cannot honor mcp.tools.enabled: Claude has no per-server tool filter in the server entry; its permission rules are consumer-owned settings caplet does not edit and do not hide tools. Recovery: exclude: { mcp: [filtered] } or except: [claude]",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.enabled",
+        "consequence": "MCP server filtered is not installed for claude",
+        "recovery": "exclude: { mcp: [filtered] } or except: [claude]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "error",
+      "code": "acf.support.refused",
+      "message": "MCP server filtered is blocked for claude by mcp.tools.disabled: claude cannot honor mcp.tools.disabled: Claude has no per-server tool filter in the server entry; its permission rules are consumer-owned settings caplet does not edit and do not hide tools. Recovery: exclude: { mcp: [filtered] } or except: [claude]",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "filtered",
+        "outcome": "blocked",
+        "blocks": "component",
+        "source": "mcp.tools.disabled",
+        "consequence": "MCP server filtered is not installed for claude",
+        "recovery": "exclude: { mcp: [filtered] } or except: [claude]"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "claude: Claude's alwaysLoad loads every tool of a server, not chosen ones, so the tools load as the host decides (mcp.tools.promoted on MCP server promoted)",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "promoted",
+        "dropped": "mcp.tools.promoted"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "claude: Claude's timeout has a 1000 ms minimum, so a shorter tool timeout is not written and Claude's default applies (mcp.timeouts.toolMs=below-1000 on MCP server quick)",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "quick",
+        "dropped": "mcp.timeouts.toolMs=below-1000"
+      },
+      "family": "mcp"
+    },
+    {
+      "severity": "lossy",
+      "code": "acf.support.degraded",
+      "message": "claude: Claude's startup timeout is the process-wide MCP_TIMEOUT, which caplet does not set, so its default applies (mcp.timeouts.startupMs on MCP server slow)",
+      "targetId": "claude",
+      "capability": {
+        "name": "demo"
+      },
+      "data": {
+        "family": "mcp",
+        "component": "slow",
+        "dropped": "mcp.timeouts.startupMs"
+      },
+      "family": "mcp"
+    }
+  ],
+  "outcomes": [
+    {
+      "capability": "demo",
+      "target": "claude",
+      "family": "mcp",
+      "component": "dormant",
+      "outcome": "translated",
+      "source": "mcp.enabled=false",
+      "consequence": "the server is not written, so it does not start"
+    }
+  ]
+}

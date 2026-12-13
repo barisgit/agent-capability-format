@@ -4,3 +4,14 @@ servers:
     transport: stdio
     command: cap-a-server
     only: [pi]
+  - name: cap-a-search
+    transport: http
+    url: https://mcp.example.com/search
+    enabled: false
+    tools:
+      enabled: [search, fetch]
+      disabled: [fetch]
+      promoted: [search]
+    timeouts:
+      startupMs: 15000
+      toolMs: 30000

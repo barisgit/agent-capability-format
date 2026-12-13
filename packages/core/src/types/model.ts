@@ -257,6 +257,21 @@ export type McpServer = McpServerBase & McpTransport;
 export type McpServerBase = {
   name: Slug;
   description?: string | undefined;
+  /** `false`: the definition is installed but the server does not start. Default `true`. */
+  enabled?: boolean | undefined;
+  /**
+   * Exact MCP tool names: `enabled` is a non-empty allowlist, `disabled` a denylist that wins,
+   * `promoted` the tools exposed to the model directly instead of behind a tool search or gateway.
+   */
+  tools?:
+    | {
+        enabled?: string[] | undefined;
+        disabled?: string[] | undefined;
+        promoted?: string[] | undefined;
+      }
+    | undefined;
+  /** Positive integer milliseconds: start and initial listing, and one tool call. */
+  timeouts?: { startupMs?: number | undefined; toolMs?: number | undefined } | undefined;
   only?: TargetId[] | undefined;
   except?: TargetId[] | undefined;
   targets?: TargetExtensions | undefined;
