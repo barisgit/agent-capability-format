@@ -126,8 +126,8 @@ export async function installedExecutables(
 
 /**
  * Executable changes the plan makes: `installed` (from {@link installedExecutables}) against
- * the planned inventory. A blocked capability changes nothing on its target, so its components
- * there are left out of both sides.
+ * the planned inventory. A blocked capability's components are left out of both sides on its
+ * target: it writes none there, and a refused server it removes was approved when installed.
  */
 export function plannedExecutableChanges(
   installed: readonly ExecutableComponent[],

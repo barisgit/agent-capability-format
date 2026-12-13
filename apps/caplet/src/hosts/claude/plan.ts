@@ -38,13 +38,22 @@ export type DesiredClaudeScope = {
    * `output` `loose` when it writes loose Claude files instead (a carrier change), `empty` when
    * nothing of it reaches Claude. Their uninstall keeps what Claude saved for them
    * (`--keep-data`). `declaresConfig`: the plugin's manifest declares configuration Claude
-   * prompts for, so Claude may hold options or secrets for it that caplet cannot see. Any other
+   * prompts for, so Claude may hold options or secrets for it that caplet cannot see.
+   * `refusal`: a refusal on Claude, not the capability's content, leaves it no plugin. Any other
    * left-over plugin's capability was deselected or removed.
    */
   retained?:
-    | ReadonlyArray<{ name: string; output: "loose" | "empty"; declaresConfig: boolean }>
+    | ReadonlyArray<{
+        name: string;
+        output: "loose" | "empty";
+        declaresConfig: boolean;
+        refusal?: ClaudeRefusal | undefined;
+      }>
     | undefined;
 };
+
+/** What Claude refuses of a capability, and the recovery, as its refusal names them. */
+export type ClaudeRefusal = { refused: string; recovery: string };
 
 /**
  * What happens to one plugin. `other-scope`: the id is installed only at another Claude scope that
@@ -78,6 +87,8 @@ export type PlannedClaudePlugin = {
    * for a plugin `DesiredClaudeScope.kept` names.
    */
   output?: "loose" | "empty" | undefined;
+  /** For `uninstall` and `kept`: the refusal that retires the plugin, if one does. */
+  refusal?: ClaudeRefusal | undefined;
   /** The entry at caplet's managed identity, when installed there. */
   observed?: ClaudeInstalledPlugin | undefined;
 };
@@ -249,6 +260,7 @@ export function planClaudeScope(
     }
     const retained = desired.retained?.find((plugin) => plugin.name === current.name);
     const command = planUninstall(current, claudeScope, retained, observed);
+    const refusal = retained?.refusal;
     if (command === undefined) {
       const output = retained?.output;
       plugins.push({
@@ -256,11 +268,18 @@ export function planClaudeScope(
         id: current.id,
         action: "kept",
         output,
+        refusal,
         observed: current,
       });
       continue;
     }
-    plugins.push({ name: current.name, id: current.id, action: "uninstall", observed: current });
+    plugins.push({
+      name: current.name,
+      id: current.id,
+      action: "uninstall",
+      refusal,
+      observed: current,
+    });
     uninstalls.push(steps.length);
     steps.push({ command, plugin: current.id, after: [] });
   }

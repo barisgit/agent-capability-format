@@ -2,7 +2,7 @@
  * The `acf.claude.*` diagnostics of a host run. Each builder states what happened to Claude's
  * registration and the recovery a user can take; the callers decide when one applies.
  */
-import type { Diagnostic } from "@caplet/core";
+import { type Diagnostic, supportRemovedDiagnostic } from "@caplet/core";
 import { formatClaudeCommand } from "./commands.js";
 import type { ClaudeHostFailure } from "./host.js";
 import type { ClaudeScopePlan, PlannedClaudePlugin } from "./plan.js";
@@ -198,6 +198,16 @@ export function uninstallHeldDiagnostic(
     scope: plan.claudeScope,
     keepData: true,
   });
+  if (plugin.refusal !== undefined) {
+    // The refused component stays loaded: a refusal that fails open is an error.
+    return {
+      severity: "error",
+      code: "acf.claude.uninstall-held",
+      targetId: "claude",
+      message: `\`${plugin.id}\` stays installed at Claude ${plan.claudeScope} scope although claude refuses ${plugin.refusal.refused}, so Claude keeps loading it: uninstalling it would delete the options and secrets Claude may have saved for it. Recovery: \`${command}\`, then \`caplet apply\`; or ${plugin.refusal.recovery}`,
+      data: { plugin: plugin.id, command },
+    };
+  }
   const [change, until] =
     plugin.output === "empty"
       ? [
@@ -215,6 +225,24 @@ export function uninstallHeldDiagnostic(
     message: `\`${plugin.id}\` stays installed at Claude ${plan.claudeScope} scope although ${change}, because uninstalling it would delete the options and secrets Claude may have saved for it. ${until} To uninstall it and drop them, run \`${command}\`, then re-run \`caplet apply\`.`,
     data: { plugin: plugin.id, command },
   };
+}
+
+/**
+ * `acf.support.removed` for the plugin a refusal on Claude retires, once its uninstall ran
+ * (`applied`) or as a preview shows it.
+ */
+export function refusedPluginRemovedDiagnostic(
+  plugin: PlannedClaudePlugin & { refusal: NonNullable<PlannedClaudePlugin["refusal"]> },
+  applied: boolean,
+): Diagnostic {
+  return supportRemovedDiagnostic({
+    capability: plugin.name,
+    target: "claude",
+    removed: `Claude plugin ${plugin.id}`,
+    refused: plugin.refusal.refused,
+    recovery: plugin.refusal.recovery,
+    applied,
+  });
 }
 
 function indent(lines: string[]): string {

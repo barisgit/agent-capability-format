@@ -16,6 +16,7 @@ import {
   type FileDiff,
   type Scope,
   type ScopeRoot,
+  type SupportRemoval,
   type TargetId,
   targetIds,
   targetMap,
@@ -32,6 +33,7 @@ import {
   type SidecarOwner,
   sidecarPath,
 } from "../apply/sidecar.js";
+import type { ClaudeRefusal } from "../hosts/claude/plan.js";
 import { type ClaudeGate, claudeGate } from "./claude-gates.js";
 import type { ClaudeReport } from "./claude-host-flow.js";
 import type { ClaudeRootPlan } from "./claude-marketplace.js";
@@ -57,6 +59,8 @@ export type EmittedDiff = {
    * from the hash the sidecar recorded, so the user changed them.
    */
   drifted?: boolean | undefined;
+  /** For a removal refusals cause: what it removes, reported once the removal applied. */
+  refusals?: SupportRemoval[] | undefined;
 };
 
 /** A generated plugin package, with the scope and output root it was planned for. */
@@ -74,6 +78,11 @@ export type StaleSidecarEntry = {
    * each of them has recorded its own entry at the path, so a region is never left unowned.
    */
   recipients?: readonly string[] | undefined;
+  /**
+   * The component its writer now records for it: the entry stays and only gains it, as an entry
+   * written before writers named the component of every file.
+   */
+  facet?: ManagedEntry["facet"];
 };
 
 /** A capability a refusal blocks on one target in one scope (`capabilityBlocked`). */
@@ -96,6 +105,8 @@ export type PluginlessClaudeCapability = {
   scope: Scope;
   capability: string;
   output: "loose" | "empty";
+  /** Set when a refusal on Claude, not the capability's content, leaves it no plugin. */
+  refusal?: ClaudeRefusal | undefined;
 };
 
 /** A writer's component outcome qualified by the scope whose capability was planned. */
@@ -109,7 +120,10 @@ export type EmitPlan = {
   scopes: ScopeRoot[];
   targets: TargetId[];
   diagnostics: Diagnostic[];
-  /** Changes to apply; none belongs to a {@link blocked} capability on its target. */
+  /**
+   * Changes to apply; for a {@link blocked} capability on its target only the removals its
+   * refusals cause.
+   */
   diffs: EmittedDiff[];
   /** Every plugin package the plan writes, whether or not its files changed. */
   plugins: PlannedPlugin[];
@@ -122,8 +136,9 @@ export type EmitPlan = {
   migration: ClaudeMigration;
   staleEntries: StaleSidecarEntry[];
   /**
-   * Capabilities refused on a target: their earlier output there is kept as it was, so a later
-   * apply after the user excludes the refused component starts from the last installed state.
+   * Capabilities refused on a target: their earlier output there is kept as it was except what
+   * the refusal removes, so a later apply after the user excludes the refused component starts
+   * from the last installed state.
    */
   blocked: BlockedCapability[];
   /**

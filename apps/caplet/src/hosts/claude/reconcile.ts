@@ -16,6 +16,7 @@ import {
   marketplaceForeignDiagnostic,
   marketplaceKeptDiagnostic,
   otherScopeDiagnostic,
+  refusedPluginRemovedDiagnostic,
   stateReadDiagnostic,
   uninstallHeldDiagnostic,
   versionMismatchDiagnostic,
@@ -311,6 +312,13 @@ function scopeReport(
     // A plugin kept without `output` is reported where the plan keeps it.
     if (plugin.action === "kept" && plugin.output !== undefined) {
       diagnostics.push(uninstallHeldDiagnostic(plan, plugin));
+    }
+    const { refusal } = plugin;
+    if (plugin.action !== "uninstall" || refusal === undefined) continue;
+    const step = plan.steps.findIndex((item) => item.plugin === plugin.id);
+    const ran = results[step]?.status === "succeeded";
+    if (ran || outcome.preview) {
+      diagnostics.push(refusedPluginRemovedDiagnostic({ ...plugin, refusal }, ran));
     }
   }
 

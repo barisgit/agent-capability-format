@@ -1,8 +1,9 @@
 /**
  * A capability the scope still selects for Claude keeps its installed Claude plugin as it is when
- * its reader left out an invalid component and nothing else of it reaches Claude, or when a
- * refusal blocks it on Claude. Caplet then never uninstalls that plugin or removes its
- * marketplace, also when the version of the generated plugin cannot be read.
+ * its reader left out an invalid component and nothing else of it reaches Claude. Caplet then
+ * never uninstalls that plugin or removes its marketplace, also when the version of the generated
+ * plugin cannot be read. A refusal on Claude instead fails closed: the plugin is retired keeping
+ * Claude's data, or held where Claude would delete saved options.
  */
 import { afterEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
@@ -170,8 +171,37 @@ for (const [state, damage] of unreadable) {
   });
 }
 
+test("apply retires a plugin a refusal blocks on Claude, keeping its data", async () => {
+  const { scope, args, version } = await refusedFilesKit();
+  const host = await claudeScenarioShim(scope, "user", "files-kit", [
+    atVersion("list-json-installed", version),
+    "marketplace-list-json",
+    { fixture: "uninstall-local-keep-data", replace: { local1: "files-kit", local: "user" } },
+    "marketplace-remove",
+    "list-json-empty",
+  ]);
+  const result = await runCaplet(scope, [...args, "--json"], host.env);
+  const json = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
+
+  expect(result.exitCode).toBe(2);
+  expect(await host.calls()).toEqual([
+    "claude plugin list --json",
+    "claude plugin marketplace list --json",
+    "claude plugin uninstall files-kit@acf-user --scope user --keep-data",
+    "claude plugin marketplace remove acf-user",
+    "claude plugin list --json",
+  ]);
+  const codes = json.diagnostics.map((d) => d.code);
+  expect(codes).toContain("acf.support.refused");
+  const removed = json.diagnostics.filter((d) => d.code === "acf.support.removed");
+  expect(removed.map((d) => d.message)).toEqual([
+    "Claude plugin files-kit@acf-user is removed from claude because claude refuses MCP server files; a refused component keeps no earlier install. Recovery: exclude: { mcp: [files] } or except: [claude]",
+  ]);
+  expect(existsSync(path.dirname(path.dirname(pluginManifest(scope, "files-kit"))))).toBe(false);
+});
+
 for (const [state, damage] of unreadable) {
-  test(`apply keeps a refused plugin and its marketplace when its generated manifest is ${state}`, async () => {
+  test(`apply holds the uninstall of a refused plugin when its generated manifest is ${state}`, async () => {
     const { scope, args, version } = await refusedFilesKit();
     await damage(pluginManifest(scope, "files-kit"));
     const host = await claudeScenarioShim(scope, "user", "files-kit", [
@@ -181,6 +211,7 @@ for (const [state, damage] of unreadable) {
     const result = await runCaplet(scope, [...args, "--json"], host.env);
     const json = JSON.parse(result.stdout) as { diagnostics: Diagnostic[] };
 
+    // Without a readable manifest caplet cannot rule out options Claude would delete.
     expect(result.exitCode).toBe(2);
     expect(await host.calls()).toEqual([
       "claude plugin list --json",
@@ -188,7 +219,14 @@ for (const [state, damage] of unreadable) {
     ]);
     const codes = json.diagnostics.map((d) => d.code);
     expect(codes).toContain("acf.support.refused");
-    expect(codes).toContain("acf.claude.manifest-unreadable");
-    expect(existsSync(path.dirname(path.dirname(pluginManifest(scope, "files-kit"))))).toBe(true);
+    expect(codes).not.toContain("acf.support.removed");
+    const held = json.diagnostics.find((d) => d.code === "acf.claude.uninstall-held");
+    expect(held?.severity).toBe("error");
+    expect(held?.message).toContain(
+      "although claude refuses MCP server files, so Claude keeps loading it",
+    );
+    expect(held?.message).toContain(
+      "Recovery: `claude plugin uninstall files-kit@acf-user --scope user --keep-data`, then `caplet apply`",
+    );
   });
 }

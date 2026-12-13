@@ -321,6 +321,36 @@ export function componentLabel(subject: Pick<SupportSubject, "family" | "compone
 }
 
 /**
+ * What a refusal of `refused` on `target` removes: `removed`, earlier output of `capability`
+ * there (fail closed, capability-model-layers). `note` adds what else the removal costs.
+ */
+export type SupportRemoval = {
+  capability: string;
+  target: TargetId;
+  removed: string;
+  refused: string;
+  recovery: string;
+  note?: string | undefined;
+};
+
+/**
+ * `acf.support.removed` for `input`; `applied` says whether the removal has happened or is only
+ * planned.
+ */
+export function supportRemovedDiagnostic(input: SupportRemoval & { applied: boolean }): Diagnostic {
+  const verb = input.applied ? "is removed" : "would be removed";
+  const note = input.note === undefined ? "" : ` ${input.note}`;
+  return {
+    severity: "warn",
+    code: "acf.support.removed",
+    targetId: input.target,
+    capability: { name: input.capability },
+    message: `${input.removed} ${verb} from ${input.target} because ${input.target} refuses ${input.refused}; a refused component keeps no earlier install.${note} Recovery: ${input.recovery}`,
+    data: { removed: input.removed },
+  };
+}
+
+/**
  * The recovery a user applies to accept the loss: exclude the component for the target, or
  * restrict it to other targets (capability-model-layers, Writers honor the table or refuse).
  * Packages and native remainder outside the ACF families have no selector, only `except`.

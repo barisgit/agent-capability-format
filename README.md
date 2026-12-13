@@ -282,17 +282,24 @@ so read that list when a source changes.
 Every field has a recorded meaning per host. Display fields a host lacks are
 dropped with a `lossy` diagnostic. A field that limits behavior (who may
 invoke a skill, which paths it applies to) or that a server needs to run is
-never dropped: caplet refuses the capability on that host. A refused
-capability gets no new, changed, or removed files on that host, the rest of
-the plan still applies, and the command exits 2. To recover, exclude the
+never dropped: caplet refuses the capability on that host. A refusal fails
+closed: caplet removes what it installed there earlier for the refused
+component (one MCP server entry, one skill, one instruction block), or for the
+whole capability when the refusal concerns the capability itself, its Claude
+plugin, or output an older caplet recorded without its component, and reports
+each removal as `acf.support.removed` with the recovery. File deletions ask for
+confirmation like any other; content you edited stays, with `acf.apply.drift`.
+A `--target` run that removes a shared `.agents/skills` copy names the other
+hosts that lose it until you apply for all targets.
+The rest of the capability stays as installed on that host, the rest of the
+plan still applies, and the command exits 2. To recover, exclude the
 refused component (`exclude: { skills: [<name>] }`) or skip the host
 (`except: [<target>]`) on the `capabilities.yml` entry. With the default
 targets, a capability that ships agents or commands is refused on hosts that do
 not read them, so `add` exits 2 until it names its hosts with `only:` or
-`except:`. Files an earlier caplet wrote for such a host stay until the
-refusal is resolved. Because a blocked
-capability keeps its previous `.agents/skills` copy, Pi can list a skill
-twice until the refusal is resolved.
+`except:`. Because the rest of a blocked capability keeps its previous
+`.agents/skills` copies, Pi can list a skill twice until the refusal is
+resolved.
 
 The shared `.agents/skills` root is written only when a selected host reads
 it (Codex, Cursor, OpenCode, Pi). Claude never reads it.
@@ -436,8 +443,8 @@ verbatim; `description` stays metadata.
 > ACF hooks yet, including ACF entries under `targets.<target>.hooks`.
 > Caplet writes no hook files and reports `acf.support.refused` with a
 > blocked outcome, consequence, and recovery; `caplet show` reports `no`
-> support for the capability on that target. Apply leaves that capability's
-> existing output unchanged there and exits non-zero. Exclude the hook or
+> support for the capability on that target. Apply keeps the rest of that
+> capability's existing output there as installed and exits non-zero. Exclude the hook or
 > target to install the rest. Restricting effects are never downgraded to
 > `observe`. Foreign Claude-plugin hooks remain unchanged inside Claude
 > plugins. Native writer work remains in `claude-loose-hooks-repair` and

@@ -2,6 +2,7 @@
  * The stale sweep of planning: the sidecar entries a plan no longer wants, and the removals,
  * kept drifted files and forced re-records that follow from them.
  */
+import path from "node:path";
 import {
   ACF_SYSTEM_OWNER,
   type AcfCapability,
@@ -22,6 +23,15 @@ import {
   sidecarPath,
 } from "../apply/sidecar.js";
 import type { ClaudeRootPlan } from "./claude-marketplace.js";
+import { displayPath } from "./plan-view.js";
+import {
+  effectiveRefusal,
+  RefusalRemovals,
+  type RefusedOutput,
+  type RefusedUnit,
+  refusedDriftDiagnostic,
+  refusedUnitOf,
+} from "./refused-output.js";
 import {
   type EmittedDiff,
   type OutputRoot,
@@ -44,8 +54,10 @@ export type SweepInput = {
   desired: readonly EmittedDiff[];
   /** {@link ScopeFacets} by scope. */
   resolvedFacets: ReadonlyMap<string, ScopeFacets>;
-  /** `<install root>\0<capability>` pairs a blocked capability keeps. */
+  /** `<install root>\0<capability>` pairs a held capability keeps. */
   keptOutput: ReadonlySet<string>;
+  /** What a refusal removes of a blocked capability's earlier output, by the same key. */
+  refusedOutput: ReadonlyMap<string, RefusedOutput>;
   /** Claude install roots of the plan, which decide whether a removal is a migration. */
   claudeRoots: readonly ClaudeRootPlan[];
 };
@@ -76,8 +88,11 @@ export type SweepResult = {
  * delete, and a partly stale entry forces its path so the remaining regions are re-recorded. An
  * entry whose regions are all still desired, but which no desired diff records with exactly those
  * regions, is superseded and goes the same way, deleting nothing.
- * Entries of a capability blocked on the root's target (`keptOutput`) are never stale: a refusal
- * keeps the earlier install.
+ * A refusal fails closed: the earlier output of the refused components of a blocked capability
+ * (`refusedOutput`) is removed and the rest stays as installed; a whole refusal, or one whose
+ * earlier output cannot be told apart per component, removes all of it. Each removal is reported
+ * once as `acf.support.removed` with the refusal's recovery; a refused region kept because the
+ * user edited the file gets `acf.apply.drift` naming the refused component instead.
  *
  * A removal whose owned regions no longer hash to the sidecar's record was edited by the user, so
  * it is not planned: the file and its entry stay and `acf.apply.drift` says why, on every plan
@@ -95,18 +110,30 @@ export async function sweepStaleSidecarEntries(input: SweepInput): Promise<Sweep
     staleEntries: [],
     rootContexts: new Map(),
   };
+  const removals = new RefusalRemovals();
   for (const scopeRoot of input.scopes) {
     const scopeFacets = input.resolvedFacets.get(scopeRoot.scope);
     for (const root of scopeOutputRoots(scopeRoot, input.targets, input.config, input.cwd)) {
       if (result.rootContexts.has(root.installRoot)) continue;
       result.rootContexts.set(root.installRoot, root.context);
       const sidecar = await readSidecar(sidecarPath(root.installRoot));
+      const refusals = new Map<string, RefusedOutput>();
+      for (const entry of sidecar.managed) {
+        const refused = input.refusedOutput.get(`${root.installRoot}\u0000${entry.capability}`);
+        if (refused === undefined || refusals.has(entry.capability)) continue;
+        const capability = entry.capability;
+        refusals.set(
+          capability,
+          effectiveRefusal(refused, sidecar.managed, capability, root.installRoot),
+        );
+      }
       for (const entry of sidecar.managed) {
         if (entry.capability === ACF_SYSTEM_OWNER) continue;
-        sweepEntry(entry, { root, desired, scopeFacets, input, result });
+        sweepEntry(entry, { root, desired, scopeFacets, input, result, refusals, removals });
       }
     }
   }
+  result.diagnostics.push(...removals.diagnostics());
   return result;
 }
 
@@ -143,8 +170,8 @@ type DesiredOwnership = {
   owns: ReadonlySet<string>;
   /** The capabilities that own each `<path key>\0<ownership key>`. */
   owners: ReadonlyMap<string, ReadonlySet<string>>;
-  /** {@link entryKey} of the sidecar entry each desired diff records. */
-  entries: ReadonlySet<string>;
+  /** The component of the sidecar entry each desired diff records, by {@link entryKey}. */
+  entries: ReadonlyMap<string, ManagedEntry["facet"]>;
   /** `<install root>\0<capability>\0<family>\0<name>` */
   facets: ReadonlySet<string>;
 };
@@ -152,11 +179,11 @@ type DesiredOwnership = {
 function desiredOwnership(desired: readonly EmittedDiff[]): DesiredOwnership {
   const owns = new Set<string>();
   const owners = new Map<string, Set<string>>();
-  const entries = new Set<string>();
+  const entries = new Map<string, ManagedEntry["facet"]>();
   const facets = new Set<string>();
   for (const item of desired) {
     const key = diffPathKey(item);
-    entries.add(entryKey(key, item.capabilityName, item.diff.owns));
+    entries.set(entryKey(key, item.capabilityName, item.diff.owns), item.diff.facet);
     for (const own of item.diff.owns) {
       owns.add(`${key}\u0000${item.capabilityName}\u0000${ownershipKey(own)}`);
       const regionKey = `${key}\u0000${ownershipKey(own)}`;
@@ -188,6 +215,9 @@ function sweepEntry(
     scopeFacets: ScopeFacets | undefined;
     input: SweepInput;
     result: SweepAccumulator;
+    /** What refusals remove of each blocked capability's earlier output at `root`. */
+    refusals: ReadonlyMap<string, RefusedOutput>;
+    removals: RefusalRemovals;
   },
 ): void {
   const { root, desired, input, result } = sweep;
@@ -199,21 +229,41 @@ function sweepEntry(
   // An entry whose regions are all still desired but that no desired diff records any more, such as
   // the entry of a capability that has since gained a server in the same file, is superseded: it
   // goes like a stale one, deleting nothing, once the entry that replaces it is recorded.
-  if (stale.length === 0 && desired.entries.has(entryKey(pathKey, entry.capability, entry.owns))) {
+  const recorded = entryKey(pathKey, entry.capability, entry.owns);
+  if (stale.length === 0 && desired.entries.has(recorded)) {
     // Still desired. A recorded hash that no longer matches the owned regions on disk is stale
     // sidecar metadata: force the path so the sidecar heals even when the bytes are up to date.
     const disk = diskDriftFs(installRoot);
     const wholeFile = entry.owns.some((own) => own.kind === "file");
     const current = wholeFile ? disk.readBytes(entry.path) : disk.readText(entry.path);
     if (hashOwnedRegions(current, entry.owns) !== entry.hash) result.forcedPaths.add(pathKey);
+    // An entry recorded before its writer named the component gains it in the sidecar alone.
+    const facet = desired.entries.get(recorded);
+    if (entry.facet === undefined && facet !== undefined) {
+      result.staleEntries.push({
+        installRoot,
+        path: entry.path,
+        capability: entry.capability,
+        owns: entry.owns,
+        owner: sidecarOwner({ ...context, carrier: entry.carrier ?? "loose" }),
+        facet,
+      });
+    }
     return;
   }
-  if (input.keptOutput.has(`${installRoot}\u0000${entry.capability}`)) return;
-  if (
-    context.destination === "canonical" &&
-    keptInCanonicalRoot(entry, installRoot, sweep.scopeFacets, desired.facets)
-  ) {
+  const refused = sweep.refusals.get(entry.capability);
+  if (refused !== undefined && !refused.whole) {
+    removeRefusedRegions(entry, stale, refused, sweep);
     return;
+  }
+  if (refused === undefined) {
+    if (input.keptOutput.has(`${installRoot}\u0000${entry.capability}`)) return;
+    if (
+      context.destination === "canonical" &&
+      keptInCanonicalRoot(entry, installRoot, sweep.scopeFacets, desired.facets)
+    ) {
+      return;
+    }
   }
   const recipients = new Set<string>();
   const orphaned = stale.filter((own) => {
@@ -232,6 +282,7 @@ function sweepEntry(
     });
     if ("kept" in planned) {
       result.diagnostics.push(planned.kept);
+      if (refused !== undefined) sweep.removals.wholeRemoval(entry.capability, refused, undefined);
       return;
     }
     removal = planned.removal;
@@ -249,7 +300,59 @@ function sweepEntry(
   });
   // Regions the entry keeps, or that another capability now owns, are re-recorded at the path.
   if (orphaned.length < entry.owns.length) result.forcedPaths.add(pathKey);
-  if (removal !== undefined) result.deletes.push(removal);
+  if (removal !== undefined) {
+    result.deletes.push(removal);
+    if (refused !== undefined) sweep.removals.wholeRemoval(entry.capability, refused, removal);
+  }
+}
+
+/**
+ * Plans removing the regions of `entry`, the earlier output of a blocked capability, that belong
+ * to its refused `units`; the rest of the entry stays recorded, as applying the removal shrinks it.
+ */
+function removeRefusedRegions(
+  entry: ManagedEntry,
+  stale: readonly AcfOwnership[],
+  refusal: RefusedOutput,
+  sweep: {
+    root: OutputRoot;
+    input: SweepInput;
+    result: SweepAccumulator;
+    removals: RefusalRemovals;
+  },
+): void {
+  const refused = new Set<RefusedUnit>();
+  const owns = stale.filter((own) => {
+    const unit = refusedUnitOf(entry, own, refusal.units);
+    if (unit !== undefined) refused.add(unit);
+    return unit !== undefined;
+  });
+  if (owns.length === 0) return;
+  const { installRoot, context } = sweep.root;
+  const planned = plannedRemoval({
+    entry,
+    owns,
+    installRoot,
+    context,
+    claudeRoots: sweep.input.claudeRoots,
+  });
+  if ("kept" in planned) {
+    const file = path.resolve(installRoot, entry.path);
+    const target = [...refused][0]?.target ?? context.targetId;
+    sweep.result.diagnostics.push(
+      refusedDriftDiagnostic(
+        { path: file, targetId: target },
+        entry,
+        [...refused],
+        displayPath(file),
+      ),
+    );
+    return;
+  }
+  sweep.result.deletes.push(planned.removal);
+  for (const unit of refused) {
+    sweep.removals.removed(entry.capability, unit, refusal, planned.removal);
+  }
 }
 
 /**

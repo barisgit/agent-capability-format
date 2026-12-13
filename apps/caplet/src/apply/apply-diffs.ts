@@ -90,7 +90,7 @@ export async function applyDiffs(diffs: FileDiff[], opts: ApplyDiffsOptions): Pr
     else if (applied.content === null) deleted.push(absolutePath);
     else written.push(absolutePath);
     if (diff.after === null)
-      dropRemovedEntries(sidecar, diff.owns, relativePath, opts.capabilityName);
+      dropRemovedEntries(sidecar, diff.owns, relativePath, opts.capabilityName, applied.content);
     else mergeSidecarEntry(sidecar, await managedEntry(diff, applied.content, absolutePath, opts));
   }
 
@@ -105,22 +105,25 @@ export async function applyDiffs(diffs: FileDiff[], opts: ApplyDiffsOptions): Pr
   };
 }
 
-/** Drops the capability's entries for `relativePath` whose every region the removal owns. */
+/**
+ * Drops the capability's entries for `relativePath` whose every region the removal owns, and
+ * shrinks those it owns only some regions of to the rest, hashed in the file's new `content`.
+ */
 function dropRemovedEntries(
   sidecar: AcfManagedSidecar,
   owns: readonly AcfOwnership[],
   relativePath: string,
   capability: string,
+  content: FileContent | null,
 ): void {
   const removed = new Set(owns.map(ownershipKey));
-  sidecar.managed = sidecar.managed.filter(
-    (entry) =>
-      !(
-        entry.path === relativePath &&
-        entry.capability === capability &&
-        entry.owns.every((own) => removed.has(ownershipKey(own)))
-      ),
-  );
+  sidecar.managed = sidecar.managed.flatMap((entry) => {
+    if (entry.path !== relativePath || entry.capability !== capability) return [entry];
+    const rest = entry.owns.filter((own) => !removed.has(ownershipKey(own)));
+    if (rest.length === 0) return [];
+    if (rest.length === entry.owns.length) return [entry];
+    return [{ ...entry, owns: rest, hash: hashOwnedRegions(content, rest) }];
+  });
 }
 
 /** The sidecar entry recording what an applied write owns, with the file's mode when whole. */

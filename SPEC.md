@@ -1991,9 +1991,19 @@ it" is `descriptive` and is degraded there with a `lossy` diagnostic.
 omits the component for that target and emits the `error`
 `acf.support.refused`, naming the field, component, target, consequence,
 and recovery. A refusal blocks that capability on that target regardless of
-strict mode: apply writes, updates, and deletes nothing of that capability
-for that target (its earlier output and ownership entries stay), applies
-every other capability and target, and exits non-zero. Recovery is
+strict mode and fails closed: apply writes and updates nothing of that
+capability for that target, removes the earlier caplet-owned output of each
+refused component there (the whole capability's for a package refusal, when
+its earlier output there does not record which component each file belongs
+to, or on the Claude plugin carrier, whose plugin is retired keeping Claude's
+data, §22.8.2), reports each removal once as the warning
+`acf.support.removed` with the recovery, keeps the rest of the capability's
+earlier output and ownership entries, applies every other capability and
+target, and exits non-zero. A removal is planned like any other: file
+deletions need confirmation, and a region the user edited stays with
+`acf.apply.drift` naming the refused component. Removing a shared
+`.agents/skills` copy in a run limited by `--target` also names the other
+hosts that read it, which lose it until an apply for all targets. Recovery is
 `except: [<target>]` on the component or the `capabilities.yml` entry, or
 `exclude: { <family>: [<name>] }` in `capabilities.yml` to drop the
 component everywhere. A writer MUST NOT substitute a weaker artifact for a
@@ -2096,7 +2106,7 @@ Implementations MUST follow this namespace convention:
 | `acf.capability.*`                   | Cross-capability diagnostics (shadow, collision).|
 | `acf.facet.*`                        | Cross-facet diagnostics (name mismatch, duplicates, collisions, shadows).|
 | `acf.lossy.*`                        | Cross-cutting lossy emission diagnostics.        |
-| `acf.support.*`                      | Support-table refusals, degradations, omissions. |
+| `acf.support.*`                      | Support-table refusals, degradations, omissions, and removals refusals cause. |
 | `acf.extras.*`, `acf.native.*`       | Native extras and `native/<target>/` trees.      |
 | `acf.core.*`                         | Pending core meanings.                           |
 | `acf.source.*`                       | Format detection, foreign readers, snapshots.    |
@@ -2916,10 +2926,11 @@ them refuses the skill or a restricting extra in it, the shared copy is not
 written: each target that can carry the skill receives it in its native
 skill root instead, Cursor (which has no native skill root) omits it with
 `acf.support.component-omitted`, and the refusing target reports
-`acf.support.refused`. Because a blocked capability keeps its earlier
-output (§14.3), a shared copy written before the refusal stays until the
-refusal is resolved, and a target such as Pi may meanwhile discover the
-skill twice, in the shared root and in its native root.
+`acf.support.refused`. A refusal removes the shared copy of the refused
+skill written before it (§14.3), but the rest of a blocked capability keeps
+its earlier shared copies until the refusal is resolved, so a target such as
+Pi may meanwhile discover such a skill twice, in the shared root and in its
+native root.
 
 Each destination is an independent `file`-owned artifact; implementations
 MUST apply and remove the canonical and native copies idempotently.
@@ -3113,9 +3124,10 @@ when the generated manifest cannot rule out saved configuration, keep the plugin
 A capability whose reader left out an invalid component
 (`acf.source.component-invalid`) and of which nothing else reaches Claude
 keeps its installed plugin and files as they are, with the warning
-`acf.claude.plugin-kept`: an invalid value is no deselection. Caplet never
-uninstalls the plugin of such a capability, or of one a refusal blocks on
-Claude, never installs or updates it (even if the generated version differs
+`acf.claude.plugin-kept`: an invalid value is no deselection. A capability
+a refusal blocks on Claude is retired like one that no longer gets a plugin
+(§14.3). Caplet never uninstalls the plugin of a capability whose reader left
+out a component, never installs or updates it (even if the generated version differs
 from Claude's copy or Claude has no copy), and never removes its marketplace,
 also when it cannot read the plugin's version from the generated manifest
 (missing, unreadable, or

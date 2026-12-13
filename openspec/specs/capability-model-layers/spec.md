@@ -83,11 +83,15 @@ The target registry SHALL declare support per core field or value condition, per
 - **THEN** the registry self-check test fails
 
 ### Requirement: Writers honor the table or refuse
-A writer SHALL, for each core field present on a component, apply exactly the cell declared for its target and carrier. When the cell is a refusal, the writer SHALL omit that component for that target and emit an `error` diagnostic `acf.support.refused` that names the field, component, target, consequence and recovery (exclude the component for that target, or change the declaration). A refusal SHALL block `apply` for that capability on the affected target regardless of strict mode until the user excludes the component for that target: apply writes, updates and deletes nothing of that capability for that target, applies other capabilities and other targets, and exits non-zero.
+A writer SHALL, for each core field present on a component, apply exactly the cell declared for its target and carrier. When the cell is a refusal, the writer SHALL omit that component for that target and emit an `error` diagnostic `acf.support.refused` that names the field, component, target, consequence and recovery (exclude the component for that target, or change the declaration). A refusal SHALL block `apply` for that capability on the affected target regardless of strict mode until the user excludes the component for that target, and SHALL fail closed: apply writes and updates nothing of that capability for that target, removes the caplet-owned output it installed there earlier for each refused component (for the whole capability on a package refusal, when that output does not record its component, or on the Claude plugin carrier), reports each removal once as the warning `acf.support.removed` with the recovery, keeps the rest of that capability's earlier output there, applies other capabilities and other targets, and exits non-zero.
 
 #### Scenario: Manual-only skill to a target that cannot honor it
 - **WHEN** a skill with `invocation.model: false` is planned for OpenCode
-- **THEN** the plan shows the skill as blocked for OpenCode with the recovery `exclude: { skills: [<name>] }` or `except: [opencode]`, and apply makes no OpenCode changes for that capability
+- **THEN** the plan shows the skill as blocked for OpenCode with the recovery `exclude: { skills: [<name>] }` or `except: [opencode]`, and apply writes nothing of that capability for OpenCode and removes the skill's earlier output there
+
+#### Scenario: A newly refused server is removed where it was installed
+- **WHEN** an MCP server installed on Claude gains `tools.disabled`, which Claude refuses
+- **THEN** apply removes that server's entry from Claude's `.mcp.json` with `acf.support.removed` and its recovery, keeps the capability's other Claude output, writes `disabled_tools` for Codex, and exits non-zero
 
 #### Scenario: Explicit exclusion unblocks the rest
 - **WHEN** the user adds `except: [opencode]` to that skill and re-plans

@@ -2499,6 +2499,7 @@ acf.selection.remainder-references           # removed component or old name may
 
 # Support registry and extras
 acf.support.refused                          # field or component refused; blocks the capability on the target (error)
+acf.support.removed                          # earlier output a refusal removes on the target (warn)
 acf.support.degraded                         # descriptive or granting field degraded (lossy)
 acf.support.component-omitted                # component the target cannot carry (lossy)
 acf.extras.dropped                           # native extra not carried by this target or carrier (lossy)
@@ -2934,8 +2935,16 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   (`review / pi - blocked: … Recovery: …`), a count of native components,
   and one line of dropped descriptive fields. A refusal blocks the rest of
   its capability for that target, reported on one grouped line; apply
-  leaves that capability's output for the target untouched, applies
-  everything else and exits 2. Caplet adds the capability's scope to writer
+  removes the refused components' earlier output there (the whole
+  capability's for a package refusal, for sidecar entries without a
+  component, or for a Claude plugin, which is retired like a pluginless
+  capability and reported by the Claude host step once uninstalled),
+  reports each removal once as `acf.support.removed` (the plan says it
+  would be removed; apply says it is, for each removal that applied),
+  leaves the rest untouched, applies everything else and exits 2. Writers
+  record the component of every whole file as the entry's `facet`; MCP
+  server and instruction regions are told apart by their pointer or marker.
+  An entry recorded without its component gains it in the sidecar alone. Caplet adds the capability's scope to writer
   outcomes as `ScopedComponentOutcome`; deduplication keys scope, capability,
   target, family and component. Human grouping never merges scopes, and labels
   include scope when the report spans scopes. `--json` carries the same records

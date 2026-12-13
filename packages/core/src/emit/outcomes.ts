@@ -82,8 +82,9 @@ export function componentOutcomes(input: {
 /**
  * Whether `diagnostics` hold a refusal for `target`. A refusal blocks the refused component's
  * whole capability there (capability-model-layers, Writers honor the table or refuse): an apply
- * writes, updates and removes nothing of it for that target until the user excludes the refused
- * component, while other capabilities and other targets apply normally.
+ * writes and updates nothing of it for that target and removes only the earlier output of what
+ * the refusal blocks, until the user excludes the refused component, while other capabilities
+ * and other targets apply normally.
  */
 export function capabilityBlocked(diagnostics: readonly Diagnostic[], target: TargetId): boolean {
   return diagnostics.some(

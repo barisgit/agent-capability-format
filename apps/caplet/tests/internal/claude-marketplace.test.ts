@@ -10,7 +10,7 @@ afterEach(async () => {
   await Promise.all(scopes.splice(0).map(cleanup));
 });
 
-for (const state of ["loose", "empty", "held", "refused"] as const) {
+for (const state of ["loose", "empty", "held", "kept"] as const) {
   for (const otherPlugin of [false, true]) {
     test(`selected ${state} capability keeps its observed plugin after sidecar identity is lost (other plugin: ${otherPlugin})`, async () => {
       const scope = await makeScope();
@@ -31,8 +31,7 @@ for (const state of ["loose", "empty", "held", "refused"] as const) {
               },
             ]
           : [],
-        blocked:
-          state === "refused" ? [{ scope: "user", target: "claude", capability: "review" }] : [],
+        kept: state === "kept" ? [{ scope: "user", target: "claude", capability: "review" }] : [],
         held: state === "held" ? [{ scope: "user", capability: "review" }] : [],
         pluginless:
           state === "loose" || state === "empty"
@@ -67,7 +66,7 @@ for (const state of ["loose", "empty", "held", "refused"] as const) {
   }
 }
 
-for (const state of ["held", "refused"] as const) {
+for (const state of ["held", "kept"] as const) {
   for (const installed of [false, true]) {
     test(`${state} plugin with a readable generated version is never installed or updated (installed: ${installed})`, async () => {
       const scope = await makeScope();
@@ -81,12 +80,11 @@ for (const state of ["held", "refused"] as const) {
       const planned = await planClaudeMarketplaces({
         roots: [{ scopeRoot: scopeRoot("user", path.join(scope.home, ".agents")), installRoot }],
         plugins: [],
-        blocked:
-          state === "refused" ? [{ scope: "user", target: "claude", capability: "review" }] : [],
+        kept: state === "kept" ? [{ scope: "user", target: "claude", capability: "review" }] : [],
         held: state === "held" ? [{ scope: "user", capability: "review" }] : [],
       });
       const root = planned.roots[0];
-      if (root === undefined) throw new Error("Held or refused plugin must keep its marketplace");
+      if (root === undefined) throw new Error("Held or kept plugin must keep its marketplace");
       const plan = planClaudeScope(root, {
         projectDir: scope.cwd,
         marketplaces: [{ name: "acf-user", source: "directory", path: marketplaceDir }],

@@ -54,8 +54,12 @@ When a still-selected capability no longer needs its plugin but Claude would del
 options, caplet keeps the plugin and warns (`acf.claude.uninstall-held`). Claude keeps loading it
 until you run `claude plugin uninstall <id> --scope <scope> --keep-data`, so a capability that
 moved to loose files loads twice meanwhile. A capability whose only Claude content was
-left out as invalid, or which a refusal blocks on Claude, keeps its plugin exactly as installed:
-caplet neither installs a missing host copy nor updates a differing version.
+left out as invalid keeps its plugin exactly as installed: caplet neither installs a missing host
+copy nor updates a differing version. A capability a refusal blocks on Claude fails closed: its
+plugin is retired as when a capability no longer needs one, keeping Claude's data, and reported
+as `acf.support.removed` once uninstalled. If Claude may hold saved options for it, the uninstall
+is held instead and `acf.claude.uninstall-held` is an error: Claude keeps loading the refused
+component until you run the printed `--keep-data` uninstall.
 
 ### Supported content
 
@@ -64,8 +68,8 @@ left out for every target with the warning `acf.source.component-invalid`.
 
 Skills and MCP servers are the supported path in 0.1.x. In 0.1.0, ACF hooks
 (including `targets.<target>.hooks` entries) are refused on every target with
-`acf.support.refused`, a blocked outcome, and recovery. Apply leaves that capability's
-existing output unchanged on the target and exits non-zero; `show` reports `no`
+`acf.support.refused`, a blocked outcome, and recovery. Apply keeps the rest of that
+capability's existing output on the target as installed and exits non-zero; `show` reports `no`
 support there. Exclude the hook or target to install the rest. Caplet never downgrades
 restricting effects to `observe`. Foreign Claude-plugin hooks stay unchanged inside
 Claude plugins. Native writers remain in `claude-loose-hooks-repair` and the Codex

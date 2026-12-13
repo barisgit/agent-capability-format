@@ -65,13 +65,21 @@ export async function writeSidecar(
   await writeFile(sidecarPath, `${JSON.stringify(canonicalSidecar(sidecar), null, 2)}\n`, "utf8");
 }
 
-/** Records `entry`, replacing the entry with the same identity, and keeps entries sorted. */
+/**
+ * Records `entry`, replacing the entry with the same identity or the same one recorded without
+ * its component, and keeps entries sorted.
+ */
 export function mergeSidecarEntry(
   sidecar: AcfManagedSidecar,
   entry: ManagedEntry,
 ): AcfManagedSidecar {
   const key = entryIdentity(entry);
-  const managed = sidecar.managed.filter((candidate) => entryIdentity(candidate) !== key);
+  const managed = sidecar.managed.filter(
+    (candidate) =>
+      entryIdentity(candidate) !== key &&
+      (candidate.facet !== undefined ||
+        entryIdentity({ ...candidate, facet: entry.facet }) !== key),
+  );
   managed.push(canonicalEntry(entry));
   sidecar.managed = sortEntries(managed);
   return sidecar;

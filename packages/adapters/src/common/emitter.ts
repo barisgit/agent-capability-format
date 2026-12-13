@@ -133,13 +133,15 @@ export async function emitProseFiles(
 ): Promise<FileDiff[]> {
   const diffs: FileDiff[] = [];
   for (const facet of [...facets].sort((a, b) => a.name.localeCompare(b.name))) {
+    const component = { family: facet.family, name: facet.name };
     const outPath = path.join(dir, `${facet.name}.md`);
     const before = await fs.readText(outPath);
-    diffs.push(
-      makeFileDiff(outPath, before, renderMarkdownFile(facet.frontmatter, facet.body), [
+    diffs.push({
+      ...makeFileDiff(outPath, before, renderMarkdownFile(facet.frontmatter, facet.body), [
         { kind: "file" },
       ]),
-    );
+      facet: component,
+    });
     const assets = await readProseAssets(cap, facet, fs);
     for (const asset of assets) {
       const assetPath = path.join(dir, asset.relativePath);
@@ -147,12 +149,13 @@ export async function emitProseFiles(
         fs.readBytes(assetPath),
         fs.readMode(assetPath),
       ]);
-      diffs.push(
-        makeFileDiff(assetPath, assetBefore, asset.bytes, [{ kind: "file" }], {
+      diffs.push({
+        ...makeFileDiff(assetPath, assetBefore, asset.bytes, [{ kind: "file" }], {
           before: beforeMode,
           after: asset.mode,
         }),
-      );
+        facet: component,
+      });
     }
   }
   return diffs;
@@ -179,7 +182,7 @@ async function emitInstructions(
       if (!carried("instruction", instruction.name, "instruction.activation=always")) continue;
       const file = destination(layout.alwaysInstructionFile, layout.targetId, "always");
       blocks.push({
-        name: markerName(input.capability, instruction),
+        name: instructionMarkerName(input.capability.manifest.name, instruction.name),
         body: instruction.body.trimEnd(),
       });
       diffs.push(
@@ -199,7 +202,10 @@ async function emitInstructions(
       `${input.capability.manifest.name}__${instruction.name}.mdc`,
     );
     const before = await fs.readText(outPath);
-    diffs.push(makeFileDiff(outPath, before, renderCursorRule(instruction), [{ kind: "file" }]));
+    diffs.push({
+      ...makeFileDiff(outPath, before, renderCursorRule(instruction), [{ kind: "file" }]),
+      facet: { family: "instruction", name: instruction.name },
+    });
     diffs.push(...(await instructionAssetDiffs(input.capability, instruction, fs, rulesDir)));
   }
   if (blocks.length > 0 && layout.alwaysInstructionFile !== undefined)
@@ -257,12 +263,13 @@ async function instructionAssetDiffs(
   for (const asset of assets) {
     const outPath = path.join(outDir, asset.relativePath);
     const [before, beforeMode] = await Promise.all([fs.readBytes(outPath), fs.readMode(outPath)]);
-    diffs.push(
-      makeFileDiff(outPath, before, asset.bytes, [{ kind: "file" }], {
+    diffs.push({
+      ...makeFileDiff(outPath, before, asset.bytes, [{ kind: "file" }], {
         before: beforeMode,
         after: asset.mode,
       }),
-    );
+      facet: { family: "instruction", name: instruction.name },
+    });
   }
   return diffs;
 }
@@ -336,8 +343,9 @@ function renderCursorRule(instruction: InstructionFacet): string {
   return renderMarkdownFile(frontmatter, instruction.body);
 }
 
-function markerName(cap: AcfCapability, instruction: InstructionFacet): string {
-  return `${cap.manifest.name}.${instruction.name}`;
+/** The marker of `capability`'s always-on `instruction` block in the always-on file. */
+export function instructionMarkerName(capability: string, instruction: string): string {
+  return `${capability}.${instruction}`;
 }
 
 function fileContextPaths(trigger: unknown): string[] {

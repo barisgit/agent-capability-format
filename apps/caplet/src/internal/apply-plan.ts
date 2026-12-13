@@ -32,6 +32,7 @@ import { type ClaudeRootPlan, recordClaudeMarketplaces } from "./claude-marketpl
 import { driftedWarning } from "./claude-migration.js";
 import { diskReadOnlyFs } from "./fs.js";
 import { rootNoticeDiffFromSidecar } from "./managed-notices.js";
+import { appliedRemovalDiagnostics } from "./refused-output.js";
 import {
   type ApplicablePlan,
   type ApplySummary,
@@ -86,6 +87,16 @@ export async function applyEmitPlan(plan: ApplicablePlan): Promise<ApplySummary>
   );
   await rewriteHeldBackInventories(progress);
   await recordClaudeMarketplaces(claudeRoots);
+  diagnostics.push(
+    ...appliedRemovalDiagnostics(plan.diffs, (item) => {
+      if (blockedRoots.has(item.installRoot)) return false;
+      const relative = relativeSidecarPath(
+        item.installRoot,
+        resolveDiffPath(item.installRoot, item.diff.path),
+      );
+      return !progress.skipped.has(skipKey(item.installRoot, relative, item.capabilityName));
+    }),
+  );
   return { results: progress.results, diagnostics, claude };
 }
 
@@ -313,9 +324,21 @@ async function removeStaleSidecarEntries(stale: readonly StaleSidecarEntry[]): P
     const sidecarFile = sidecarPath(installRoot);
     const sidecar = await readSidecar(sidecarFile);
     const before = sidecar.managed.length;
-    const removed = new Set(removals.map(staleIdentity));
+    const named = new Map(
+      removals.flatMap((item) =>
+        item.facet === undefined ? [] : [[staleIdentity(item), item.facet]],
+      ),
+    );
+    let renamed = false;
+    for (const entry of sidecar.managed) {
+      const facet = named.get(staleIdentity(entry));
+      if (facet === undefined || entry.facet !== undefined) continue;
+      entry.facet = facet;
+      renamed = true;
+    }
+    const removed = new Set(removals.filter((item) => item.facet === undefined).map(staleIdentity));
     sidecar.managed = sidecar.managed.filter((entry) => !removed.has(staleIdentity(entry)));
-    if (sidecar.managed.length !== before) {
+    if (renamed || sidecar.managed.length !== before) {
       await writeSidecar(sidecarFile, sidecar, removals[0]?.owner);
     }
   }

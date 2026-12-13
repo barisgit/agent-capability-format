@@ -280,6 +280,9 @@ Open work found while finishing `plugin-interop-foundation`. Each entry: path, s
 - **Pi MCP entries lose `description`.** The pi-mcp-adapter writer emits `{url}` only although Pi accepts `description` (found rolling out executor).
 - **OpenCode user config split in two.** caplet writes `opencode.json` beside an existing `opencode.jsonc`; OpenCode merges both, but the user's settings now span two files. Write into the existing file when one exists.
 - **`hooks/<name>.yml` is silently ignored** like `mcp/` was before `acf.mcp.unknown-file`; same lookup, same fix.
+- **Held Claude plugin loses its generated files.** When the `--keep-data` uninstall of a retired plugin is held (`acf.claude.uninstall-held`), the sweep still deletes its generated files under `.acf/marketplace/plugins/<capability>/` and its `marketplace.json` while Claude keeps the plugin installed (`apps/caplet/src/internal/stale-sweep.ts`, `claude-retention.ts`). Predates fail-closed refusals, which now reach it too for a plugin a refusal blocks.
+- **Compatibility line overstates a component refusal.** The compatibility report (`packages/core/src/emit/outcomes.ts`) says `blocked: capability <name> is not installed for <target>` for the rest of a blocked capability, although that rest stays installed as before and only the refused component was removed.
+- **Removing the last owned block leaves an empty file.** Removing caplet's last marker block from `CLAUDE.md`, by deselection (as on main) or by a refusal, leaves a zero-byte file instead of deleting a file caplet created (`apps/caplet/src/internal/workflow.ts` `plannedRemoval`, `removeOwnedRegionsFromText`).
 
 ### Output and messages
 
@@ -291,7 +294,7 @@ Open work found while finishing `plugin-interop-foundation`. Each entry: path, s
 ### Configuration
 
 - **`CLAUDE_CONFIG_DIR` read deep in the flow.** `apps/caplet/src/internal/claude-host-flow.ts` reads `process.env.CLAUDE_CONFIG_DIR`; read it once at the composition root and pass it in, so tests and hosts share one value.
-- **Pending change `claude-loose-hooks-repair`.** ACF hook emission is safely refused in 0.1.0; native writer delivery remains pending, including real-host fire/block checks and migration of every pre-gate marker form (`acf:<capability>:<type>:<name>`, `acf:<capability>:native:<event>:<name>`, and legacy `acf:<capability>:<name>`). Existing output stays untouched on refusal.
+- **Pending change `claude-loose-hooks-repair`.** ACF hook emission is safely refused in 0.1.0; native writer delivery remains pending, including real-host fire/block checks and migration of every pre-gate marker form (`acf:<capability>:<type>:<name>`, `acf:<capability>:native:<event>:<name>`, and legacy `acf:<capability>:<name>`). A hook refusal fails closed: those forms do not name their hook, so it removes the capability's caplet-owned output on that host.
 
 Dropped as fixed: `research/plugin-interop/facets/distribution.md` lock-types row (the core and installer lock types are one schema; the row now says so).
 

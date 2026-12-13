@@ -132,6 +132,7 @@ export const ACF_DIAGNOSTIC_CODES = [
   "acf.doctor.target-unregistered",
   "acf.doctor.lockfile-invalid",
   "acf.support.refused",
+  "acf.support.removed",
   "acf.support.degraded",
   "acf.support.component-omitted",
   "acf.selection.unmatched",

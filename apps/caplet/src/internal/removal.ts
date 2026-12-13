@@ -134,7 +134,7 @@ export async function planRemoval(input: {
 
 /**
  * The marketplace of each Claude root once `removing` is gone. The other plugins stay installed as
- * they are, so they are listed as a blocked capability is: at the version installed on disk.
+ * they are, so they are listed as kept: at the version installed on disk.
  */
 async function planClaudeAfterRemoval(
   roots: readonly RemovalRoot[],
@@ -155,6 +155,6 @@ async function planClaudeAfterRemoval(
       installRoot: root.installRoot,
     })),
     plugins: [],
-    blocked: kept,
+    kept,
   });
 }

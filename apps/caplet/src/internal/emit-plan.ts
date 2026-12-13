@@ -10,6 +10,7 @@ import {
   applyApplicability,
   type CapletConfig,
   capabilityBlocked,
+  capabilityCarrier,
   componentOutcomes,
   type Diagnostic,
   type EmitInput,
@@ -31,12 +32,17 @@ import { detectDrift, diskDriftFs, readSidecar, sidecarPath } from "../apply/sid
 import { readCwd, readScope } from "./args.js";
 import { gateClaudeChanges } from "./claude-gates.js";
 import { planClaudeMarketplaces } from "./claude-marketplace.js";
-import { type ClaudeRetention, planClaudeRetention } from "./claude-retention.js";
+import {
+  type ClaudeRetention,
+  planClaudeRetention,
+  planRefusedClaudePlugin,
+} from "./claude-retention.js";
 import { emissionSources } from "./emission-sources.js";
 import { diskReadOnlyFs } from "./fs.js";
 import { addManagementNotices } from "./managed-notices.js";
 import { withholdConflictingMcpServers } from "./mcp-conflicts.js";
 import { type PlanOverrides, plannedCapabilities } from "./planned-capabilities.js";
+import { type RefusedOutput, recordRefusedOutput } from "./refused-output.js";
 import { resolveScopeRoots } from "./scopes.js";
 import {
   capabilityFacetKeys,
@@ -88,6 +94,7 @@ export async function buildEmitPlan(
     heldClaude: [],
     pluginlessClaude: [],
     keptOutput: new Set(),
+    refusedOutput: new Map(),
     outcomes: new Map(),
     executables: [],
     canonicalDiffs: new Set(),
@@ -111,7 +118,6 @@ export async function buildEmitPlan(
         })
       : [],
     plugins,
-    blocked,
     held: state.heldClaude,
     pluginless: state.pluginlessClaude,
   });
@@ -125,6 +131,7 @@ export async function buildEmitPlan(
     desired: desiredDiffs,
     resolvedFacets: state.resolvedFacets,
     keptOutput: state.keptOutput,
+    refusedOutput: state.refusedOutput,
     claudeRoots: claude.roots,
   });
   diagnostics.push(...sweep.diagnostics);
@@ -238,6 +245,8 @@ type PlanState = ClaudeRetention & {
   canonicalDiffs: Set<string>;
   /** {@link ScopeFacets} by scope. */
   resolvedFacets: Map<string, ScopeFacets>;
+  /** What refusals remove of blocked capabilities' earlier output, by install root and name. */
+  refusedOutput: Map<string, RefusedOutput>;
 };
 
 /** What a writer reports for one capability: its validation and emit results. */
@@ -265,6 +274,8 @@ type ScopePlanning = {
   context: PlanContext;
   state: PlanState;
   canonicalSkillReaders: readonly TargetId[];
+  /** Default targets outside this run that read the shared skills root. */
+  unplannedSkillReaders: readonly TargetId[];
   /** The shared-root readers a refusal blocks, by capability name. */
   blockedReaders: ReadonlyMap<string, readonly TargetId[]>;
   emit: Emitter;
@@ -284,11 +295,10 @@ async function planScope(
     ),
   );
   state.diagnostics.push(...(await driftDiagnostics(scopeRoot.agentsDir)));
-  const canonicalSkillReaders = context.targets.filter(
-    (targetId) =>
-      targetMap[targetId]?.discoversCanonicalSkills === true &&
-      installRootFor(targetId, scopeRoot, context.config, context.cwd) !== null,
-  );
+  const readsCanonicalSkills = (targetId: TargetId) =>
+    targetMap[targetId]?.discoversCanonicalSkills === true &&
+    installRootFor(targetId, scopeRoot, context.config, context.cwd) !== null;
+  const canonicalSkillReaders = context.targets.filter(readsCanonicalSkills);
   const applicable = await applicableByTarget(scopeRoot, applicableCapabilities, context);
   const emit = memoizedEmitter(scopeRoot, context, canonicalSkillReaders);
   const scope: ScopePlanning = {
@@ -296,6 +306,9 @@ async function planScope(
     context,
     state,
     canonicalSkillReaders,
+    unplannedSkillReaders: targetSelection({}, context.config).filter(
+      (targetId) => !context.targets.includes(targetId) && readsCanonicalSkills(targetId),
+    ),
     blockedReaders: await blockedSkillReaders(canonicalSkillReaders, applicable, emit),
     emit,
   };
@@ -427,8 +440,9 @@ async function blockedSkillReaders(
 
 /**
  * Plans one resolved capability on one target: its executables, outcomes and diffs, or, when a
- * refusal blocks it there, the output it keeps. `filtered` is the effective capability after
- * applicability, shadowing and MCP withholding, absent when nothing of it applies to the target.
+ * refusal blocks it there, what of its earlier output it keeps and what the refusal removes.
+ * `filtered` is the effective capability after applicability, shadowing and MCP withholding,
+ * absent when nothing of it applies to the target.
  */
 async function planCapability(
   scope: ScopePlanning,
@@ -464,13 +478,24 @@ async function planCapability(
   );
   state.diagnostics.push(...validation, ...result.diagnostics);
   recordOutcomes(state, filtered, targetId, { validation, result });
-  if (capabilityBlocked([...validation, ...result.diagnostics], targetId)) {
+  const diagnostics = [...validation, ...result.diagnostics];
+  if (capabilityBlocked(diagnostics, targetId)) {
     state.blocked.push({ scope: scopeRoot.scope, target: targetId, capability: name });
-    state.keptOutput.add(`${installRoot}\u0000${name}`);
+    const carrier = capabilityCarrier(
+      filtered,
+      targetId,
+      context.config.targets?.[targetId]?.carrier,
+    );
+    if (targetId === "claude" && carrier === "plugin") {
+      planRefusedClaudePlugin(state, scopeRoot.scope, name, diagnostics);
+      return;
+    }
+    const roots: Array<[string, readonly TargetId[]]> = [[installRoot, []]];
     // The shared skills root is this target's output too.
     if (scope.canonicalSkillReaders.includes(targetId)) {
-      state.keptOutput.add(`${scopeRoot.agentsDir}\u0000${name}`);
+      roots.push([scopeRoot.agentsDir, scope.unplannedSkillReaders]);
     }
+    recordRefusedOutput(state.refusedOutput, { capability: name, targetId, diagnostics, roots });
     return;
   }
   state.executables.push(...capabilityExecutables);
