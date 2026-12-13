@@ -55,7 +55,6 @@ for (const state of ["loose", "empty", "held", "refused"] as const) {
             version: "1.0.0",
             scope: "user",
             enabled: true,
-            installPath: path.join(scope.dir, "cache"),
           },
         ],
         settings: [],
@@ -100,7 +99,6 @@ for (const state of ["held", "refused"] as const) {
                 version: "1.0.0",
                 scope: "user",
                 enabled: true,
-                installPath: path.join(scope.dir, "cache"),
               },
             ]
           : [],

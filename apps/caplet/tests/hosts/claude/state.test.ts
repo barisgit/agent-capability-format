@@ -18,7 +18,6 @@ describe("parsePluginList", () => {
         version: "1.0.0+acf.aaa",
         scope: "user",
         enabled: true,
-        installPath: "<HOME>/.claude/plugins/cache/spike-mkt/probe/1.0.0-acf.aaa",
         projectPath: undefined,
       },
     ]);
@@ -34,6 +33,14 @@ describe("parsePluginList", () => {
     expect(plugins.map((p) => [p.id, p.scope, p.enabled, p.projectPath])).toEqual([
       ["local1@acf-project-spike", "local", true, "<PROJECT>"],
       ["probe@acf-project-spike", "project", true, "<PROJECT>"],
+    ]);
+  });
+
+  test("reads builtin plugins, which carry no installPath (Claude 2.1.345)", () => {
+    expect(parsePluginList(stdoutOf("list-json-builtin")).map((p) => [p.id, p.version])).toEqual([
+      ["design@acf-user", "1.1.3+acf.2cfc8aa69911"],
+      ["superset@skills-dir", "0.3.0"],
+      ["cc-plugin-agents-md@builtin", "unknown"],
     ]);
   });
 

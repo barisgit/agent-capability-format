@@ -15,7 +15,6 @@ export type ClaudeInstalledPlugin = {
   scope: string;
   /** False when the user disabled the plugin; caplet never re-enables it (D15). */
   enabled: boolean;
-  installPath: string;
   /** Absolute project path, present for project and local installs. */
   projectPath?: string | undefined;
 };
@@ -100,8 +99,9 @@ export function parseClaudeSettings(text: string): ClaudeSettings {
 }
 
 /**
- * Parses `claude plugin list --json` (an array of `{id, version, scope, enabled, installPath,
- * projectPath?, ...}`, verified with Claude 2.1.97). Throws when the output is not that shape, so a
+ * Parses `claude plugin list --json` (an array of `{id, version, scope, enabled,
+ * projectPath?, ...}`, verified with Claude 2.1.97 and 2.1.345; builtin plugins carry no
+ * `installPath`). Throws when the output is not that shape, so a
  * changed CLI is reported as unreadable state instead of being planned against.
  */
 export function parsePluginList(stdout: string): ClaudeInstalledPlugin[] {
@@ -125,7 +125,6 @@ export function parsePluginList(stdout: string): ClaudeInstalledPlugin[] {
       version: stringField(entry, "version", at),
       scope: stringField(entry, "scope", at),
       enabled,
-      installPath: stringField(entry, "installPath", at),
       projectPath,
     };
   });

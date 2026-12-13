@@ -24,8 +24,7 @@ function installed(
   projectPath: string | undefined = scope === "user" ? undefined : projectRoot,
 ): ClaudeInstalledPlugin {
   const [name = "", marketplace = ""] = id.split("@");
-  const installPath = `/cache/${id}`;
-  return { id, name, marketplace, version, scope, enabled, installPath, projectPath };
+  return { id, name, marketplace, version, scope, enabled, projectPath };
 }
 
 function settingsFile(

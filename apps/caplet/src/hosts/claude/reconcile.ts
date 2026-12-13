@@ -551,7 +551,6 @@ function assumedState(
       version: "",
       scope: claudeScope,
       enabled: true,
-      installPath: "",
       projectPath: target.scope === "project" ? target.projectRoot : undefined,
     })),
     marketplaces: [{ name: marketplace, source: "directory", path: scope.marketplaceDir }],
