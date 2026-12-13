@@ -1279,6 +1279,7 @@ Hooks are declared in a single family-level YAML file:
 - Canonical: `hooks/hooks.yml`.
 - Alias: `hooks/hooks.yaml` is accepted.
 - If both exist, the capability is invalid.
+- Other YAML files in `mcp/` are not read; when neither name exists, each is reported as a warning.
 
 The file is a YAML mapping keyed by canonical hook type (§13.2). It MAY
 also contain a top-level `targets` mapping for target-native hooks

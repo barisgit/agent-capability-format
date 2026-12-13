@@ -43,6 +43,7 @@ export const ACF_DIAGNOSTIC_CODES = [
   "acf.mcp.transport.missing-command",
   "acf.mcp.invalid-field",
   "acf.mcp.duplicate-file",
+  "acf.mcp.unknown-file",
   "acf.mcp.cwd.invalid",
   "acf.mcp.url.insecure",
   "acf.mcp.url.credential-in-url",

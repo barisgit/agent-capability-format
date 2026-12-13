@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { pushZodIssues } from "../diagnostics/index.js";
 import { mcpFileSchema } from "../schemas/index.js";
@@ -7,7 +8,9 @@ import { narrowToTarget, parseYamlFile, pickFamilyYaml } from "./helpers.js";
 
 /**
  * Reads `mcp/mcp.yml` (or `.yaml`) as one server list (see `serverList`). `undefined` when the
- * file is absent or fails its schema; the problems are pushed to `diagnostics`.
+ * file is absent or fails its schema; the problems are pushed to `diagnostics`. When it is
+ * absent, every other YAML file in `mcp/` is reported, since its servers would otherwise vanish
+ * without a word.
  */
 export async function readMcp(
   root: string,
@@ -19,7 +22,10 @@ export async function readMcp(
     "acf.mcp.duplicate-file",
     diagnostics,
   );
-  if (file === undefined) return undefined;
+  if (file === undefined) {
+    await reportMisnamedFiles(root, diagnostics);
+    return undefined;
+  }
   const parsed = mcpFileSchema.safeParse(await parseYamlFile(file, diagnostics));
   if (!parsed.success) {
     // Only the family-level target blocks reject unknown keys.
@@ -35,6 +41,21 @@ export async function readMcp(
     path: file,
     servers: serverList(parsed.data.servers as McpServer[], targets, file, diagnostics),
   };
+}
+
+async function reportMisnamedFiles(root: string, diagnostics: Diagnostic[]): Promise<void> {
+  const dir = path.join(root, "mcp");
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile() || !/\.ya?ml$/.test(entry.name)) continue;
+    diagnostics.push({
+      severity: "warn",
+      code: "acf.mcp.unknown-file",
+      message: `mcp/${entry.name} is not read; MCP servers belong in mcp/mcp.yml`,
+      path: path.join(dir, entry.name),
+      family: "mcp",
+    });
+  }
 }
 
 /**

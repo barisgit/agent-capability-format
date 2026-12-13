@@ -2411,6 +2411,7 @@ acf.mcp.transport.missing-url                # http/sse without `url`
 acf.mcp.transport.missing-command            # stdio without `command`
 acf.mcp.invalid-field                        # any other MCP file value fails its schema (error)
 acf.mcp.duplicate-file                       # mcp.yml AND mcp.yaml both present (error)
+acf.mcp.unknown-file                         # YAML file in mcp/ while mcp.yml is absent; not read (warning)
 
 # Asset references
 acf.path.absolute
