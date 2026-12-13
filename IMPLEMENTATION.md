@@ -2828,7 +2828,9 @@ flag reference. Running `caplet` with no command runs `status`.
 Global flags: `-s/--scope`, `-C/--cwd`, `-q/--quiet`, `-v/--verbose`,
 `-y/--yes`, `--json`, `--strict`, `-V/--version`, `-h/--help`. Commands that
 accept `-t/--target` select exactly the targets it names; it may repeat and
-takes comma-separated ids, and an unknown id exits 2. Unknown commands and flags exit 2 with a
+takes comma-separated ids, and an unknown id exits 2. Global flags may come before the command
+name (`caplet -C dir init`). A flag that takes a value but is given none (`--target`,
+`--target=`) exits 2 before anything resolves. Unknown commands and flags exit 2 with a
 did-you-mean hint when one is close, and so does a missing required argument. Under `--json`
 every such usage error prints the command's envelope on stdout with `ok: false` and one
 `acf.cli.usage` error diagnostic (`reportCommandFailure` in

@@ -356,6 +356,58 @@ function closest(input: string, candidates: string[]): string | undefined {
   return bestDistance <= 2 ? best : undefined;
 }
 
+/** Spellings of the flags that take a value and may come before the command name. */
+const LEADING_VALUE_FLAGS = new Set(
+  [...GLOBAL_FLAGS, TARGET_FLAG]
+    .filter((flag) => flag.type === "string")
+    .flatMap((flag) => [`--${flag.name}`, ...(flag.short === undefined ? [] : [`-${flag.short}`])]),
+);
+
+/**
+ * `argv` with its command name first, as citty expects: the name is the first token that is
+ * neither a flag nor the value of a flag before it (`.` in `-C . init`). Without one, `argv`.
+ */
+export function commandFirst(argv: readonly string[]): string[] {
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index] ?? "";
+    if (token === "--") break;
+    if (!token.startsWith("-")) {
+      return [token, ...argv.slice(0, index), ...argv.slice(index + 1)];
+    }
+    if (LEADING_VALUE_FLAGS.has(token)) index += 1;
+  }
+  return [...argv];
+}
+
+/**
+ * The first flag in `argv` that takes a value but was given none (`--target`, `--target=` or
+ * `-t` followed by nothing or by another flag), which citty would read as an empty string and
+ * commands as absent.
+ */
+export function missingValueError(command: string | undefined, argv: string[]): string | undefined {
+  const spec = command === undefined ? undefined : commandSpec(command);
+  const flags = [
+    ...GLOBAL_FLAGS,
+    ...(spec?.target === true ? [TARGET_FLAG] : []),
+    ...(spec?.flags ?? []),
+  ].filter((flag) => flag.type === "string");
+  for (const [index, token] of argv.entries()) {
+    if (token === "--") break;
+    const [name, value] = token.includes("=")
+      ? [token.slice(0, token.indexOf("=")), token.slice(token.indexOf("=") + 1)]
+      : [token, argv[index + 1]];
+    const flag = flags.find(
+      (item) =>
+        name === `--${item.name}` || (item.short !== undefined && name === `-${item.short}`),
+    );
+    if (flag === undefined) continue;
+    if (value === undefined || value === "" || (!token.includes("=") && value.startsWith("-"))) {
+      return `--${flag.name} needs a value`;
+    }
+  }
+  return undefined;
+}
+
 /** Validate flag tokens against a command's spec. Returns an error message for the first unknown flag. */
 export function unknownFlagError(command: string | undefined, argv: string[]): string | undefined {
   const spec = command === undefined ? undefined : commandSpec(command);

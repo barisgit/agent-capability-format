@@ -455,3 +455,18 @@ test("declining the deletion prompt leaves snapshots and lock unchanged", async 
     await cleanup(scope);
   }
 });
+
+test("a --target flag without a value is a usage error before anything is written", async () => {
+  const scope = await makeScope();
+  try {
+    for (const flag of [["--target"], ["--target="], ["-t"]]) {
+      const result = await runCaplet(scope, ["apply", "--cwd", scope.cwd, ...flag]);
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain("--target needs a value");
+      expect(await readdir(scope.cwd)).toEqual([".agents"]);
+      expect(await readdir(scope.agentsDir)).toEqual(["capabilities.yml"]);
+    }
+  } finally {
+    await cleanup(scope);
+  }
+});
