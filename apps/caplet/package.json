@@ -1,6 +1,6 @@
 {
   "name": "@caplet/cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "caplet: install agent capabilities and sync them into your AI tools.",
   "license": "Apache-2.0",
   "repository": {

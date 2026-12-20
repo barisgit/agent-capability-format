@@ -72,7 +72,7 @@ semantics.
 
 ## Facet families
 
-| Family      | Source                                                           | Notes                                                  | Written for (caplet 0.1.0)                    |
+| Family      | Source                                                           | Notes                                                  | Written for (caplet 0.2)                    |
 | ----------- | ---------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------- |
 | Skill       | `skills/<name>/SKILL.md`                                         | Directory form only.                                   | All targets                                   |
 | Agent       | `agents/<name>.md` or `agents/<name>/AGENT.md`                   | `mode: primary \| subagent \| all`, `model: inherit`. | Claude, OpenCode                              |
@@ -362,7 +362,7 @@ plugin, enabled or disabled, and leaves any you edited in place with an
   hook events are classified, so a Claude plugin with hooks is refused on
   Codex, Cursor, OpenCode, and Pi. Exclude the hooks or the host to install
   the rest.
-- [ACF hooks are refused on every target in 0.1.0](#hooks-in-one-paragraph).
+- [ACF hooks are refused on every target in 0.2](#hooks-in-one-paragraph).
 - Agents, commands, and instructions are refused where no host reads what
   caplet would write: Codex and Pi refuse all three, Cursor refuses all but
   `file_context` instructions, OpenCode refuses instructions, and Claude
@@ -371,7 +371,7 @@ plugin, enabled or disabled, and leaves any you edited in place with an
 ## Project status
 
 ACF and `caplet` are a draft specification plus a working reference
-implementation (`caplet` 0.1.0, published to npm as `@caplet/*`).
+implementation (`caplet` 0.2, published to npm as `@caplet/*`).
 It supports bare skill imports, Claude plugin and Agent Plugins sources,
 Claude plugin output, source capability selection, and
 managed-artifact notices. Planned work lives in [backlog.md](./backlog.md);
@@ -439,7 +439,7 @@ verbatim; `description` stays metadata.
 
 ## Hooks in one paragraph
 
-> **Refused in caplet 0.1.0.** No target has a working native writer for
+> **Refused in caplet 0.2.** No target has a working native writer for
 > ACF hooks yet, including ACF entries under `targets.<target>.hooks`.
 > Caplet writes no hook files and reports `acf.support.refused` with a
 > blocked outcome, consequence, and recovery; `caplet show` reports `no`

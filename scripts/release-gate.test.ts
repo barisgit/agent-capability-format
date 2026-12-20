@@ -224,4 +224,4 @@ if (args[0] === "view") {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, 30_000); // Nine publish subprocesses; Bun's 5 s default fails on a loaded machine.

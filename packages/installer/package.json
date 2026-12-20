@@ -1,6 +1,6 @@
 {
   "name": "@caplet/installer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fetches Agent Capability Format capabilities from git and local sources and maintains capabilities.yml and the lockfile.",
   "license": "Apache-2.0",
   "repository": {

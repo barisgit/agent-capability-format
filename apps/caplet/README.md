@@ -66,7 +66,7 @@ component until you run the printed `--keep-data` uninstall.
 An imported skill with a host-native value that host rejects (for example `effort: extreme`) is
 left out for every target with the warning `acf.source.component-invalid`.
 
-Skills and MCP servers are the supported path in 0.1.x. In 0.1.0, ACF hooks
+Skills and MCP servers are the supported path in 0.x. ACF hooks
 (including `targets.<target>.hooks` entries) are refused on every target with
 `acf.support.refused`, a blocked outcome, and recovery. Apply keeps the rest of that
 capability's existing output on the target as installed and exits non-zero; `show` reports `no`

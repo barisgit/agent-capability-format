@@ -1,6 +1,6 @@
 {
   "name": "@caplet/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "High-level API for reading Agent Capability Format skills, instructions, hooks, and MCP servers at runtime.",
   "license": "Apache-2.0",
   "repository": {
