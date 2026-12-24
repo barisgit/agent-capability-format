@@ -52,6 +52,10 @@ export type AdapterLayout = {
 export type AdapterOptions = {
   /** Families whose `partial` support is reported lossy (`changed-behavior`). */
   lossyPartialFamilies?: readonly FamilySupportFamily[] | undefined;
+  /** The target's spelling of an agent's canonical frontmatter; unchanged by default. */
+  agentFrontmatter?:
+    | ((frontmatter: AgentFacet["frontmatter"]) => AgentFacet["frontmatter"])
+    | undefined;
 };
 
 /**
@@ -83,7 +87,10 @@ export async function emitStandardAdapter(
 ): Promise<FileDiff[]> {
   const cap = input.capability;
   const carried = carriedBy(cap, layout.targetId, diagnostics);
-  const agents = cap.agents.filter((agent) => carried("agent", agent.name, "agent.definition"));
+  const agentFrontmatter = options.agentFrontmatter ?? ((frontmatter) => frontmatter);
+  const agents = cap.agents
+    .filter((agent) => carried("agent", agent.name, "agent.definition"))
+    .map((agent) => ({ ...agent, frontmatter: agentFrontmatter(agent.frontmatter) }));
   const commands = cap.commands.filter((command) =>
     carried("command", command.name, "command.definition"),
   );
