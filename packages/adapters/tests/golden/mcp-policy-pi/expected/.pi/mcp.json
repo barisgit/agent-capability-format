@@ -4,13 +4,19 @@
       "command": "denied-server",
       "excludeTools": [
         "delete"
-      ]
+      ],
+      "toolExposure": {
+        "delete": "hidden"
+      }
     },
     "promoted": {
       "url": "https://mcp.example.com/promoted",
       "promotedTools": [
         "search"
-      ]
+      ],
+      "toolExposure": {
+        "search": "direct"
+      }
     },
     "quick": {
       "url": "https://mcp.example.com/quick"

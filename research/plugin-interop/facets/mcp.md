@@ -180,7 +180,7 @@ Rules: single pass, non-recursive; unknown `${...}` text is an error (not silent
 
 ## 3. Field-level support tables
 
-Rows are canonical fields, enum values and template forms. Two tables because the column set is wide; rows are identical. "Claude" = loose files (`.mcp.json`, `~/.claude.json`); "Claude plugin" = plugin `.mcp.json`. "AP" = Agent Plugins 1.0 `mcp.json`, which is also what Codex, Copilot, VS Code, Kiro powers and Devin/Cline AP lanes read from plugins. "Pi" = pi-mcp-adapter (Pi core: everything U).
+Rows are canonical fields, enum values and template forms. Two tables because the column set is wide; rows are identical. "Claude" = loose files (`.mcp.json`, `~/.claude.json`); "Claude plugin" = plugin `.mcp.json`. "AP" = Agent Plugins 1.0 `mcp.json`, which is also what Codex, Copilot, VS Code, Kiro powers and Devin/Cline AP lanes read from plugins. "Pi" = pi-mcp-adapter; Pi core had no MCP when this was written, and Pi 1.5.0 does ([tools/pi.md, Built-in MCP](../tools/pi.md#built-in-mcp-pi-150-2026-12-24)).
 
 ### 3.1 Table A - current and planned writer targets
 
@@ -364,7 +364,7 @@ Known normalizations that need the memo to be lossless: `type` aliases and omitt
 | codex | `.codex/mcp.json` / `~/.codex/mcp.json` JSON | `[mcp_servers.<name>]` in `config.toml` | ignored |
 | cursor | `.cursor/mcp.json` with `transport` | `type` (stdio table requires `"stdio"`) | correct file, non-native key; behavior unverified |
 | opencode | `.opencode/mcp.json` / `~/.config/opencode/mcp.json` `mcpServers` | `opencode.json[c]` `mcp.<name>` with `type: local\|remote`, `command: string[]`, `environment` | ignored |
-| pi | `.pi/mcp.json` / `~/.pi/agent/mcp.json` `mcpServers` | Pi core: no MCP. pi-mcp-adapter reads exactly these paths, infers transport from `command`/`url`, ignores `transport` | works only when that extension is installed; `"full"` support claim is wrong |
+| pi | `.pi/mcp.json` / `~/.pi/agent/mcp.json` `mcpServers` | Pi core: no MCP at the time (since then: [tools/pi.md, Built-in MCP](../tools/pi.md#built-in-mcp-pi-150-2026-12-24)). pi-mcp-adapter reads exactly these paths, infers transport from `command`/`url`, ignores `transport` | works only when that extension is installed; `"full"` support claim is wrong |
 | all | absolute capability paths in project files | committed project files are shared | machine-specific committed config |
 
 ### 6.3 What changes

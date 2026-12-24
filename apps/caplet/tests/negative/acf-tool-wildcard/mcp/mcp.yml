@@ -1,0 +1,6 @@
+servers:
+  - name: search
+    transport: stdio
+    command: search-server
+    tools:
+      disabled: ["delete*"]

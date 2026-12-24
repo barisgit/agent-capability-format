@@ -54,14 +54,18 @@ const MCP_FIELDS = [
   `mcp.args=${DATA}`,
   `mcp.env=${DATA}`,
   `mcp.cwd=${DATA}`,
+  "mcp.env=shell-syntax",
+  "mcp.headers=shell-syntax",
   "mcp.enabled=false",
   "mcp.enabled=false.definition",
   "mcp.tools.enabled",
   "mcp.tools.disabled",
+  "mcp.tools.disabled=wildcard",
   "mcp.timeouts.startupMs",
   "mcp.timeouts.toolMs",
   "mcp.timeouts.toolMs=below-1000",
   "mcp.tools.promoted",
+  "mcp.tools.promoted=wildcard",
 ];
 const PACKAGE_FIELDS = [
   "package.name",

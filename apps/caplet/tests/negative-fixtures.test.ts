@@ -126,6 +126,14 @@ const fixtures: NegativeFixture[] = [
     ],
     forbidden: ["search-server", "delete_index"],
   },
+  // Pi reads * in a tool name as a pattern, which would hide more tools than the one declared.
+  {
+    id: "mcp-tool-wildcard-pi",
+    source: "acf-tool-wildcard",
+    targets: ["pi"],
+    refused: [{ target: "pi", source: "mcp.tools.disabled=wildcard" }],
+    forbidden: ["search-server", "delete*"],
+  },
 ];
 
 /** caplet's own state under `.agents`, which every apply writes. */

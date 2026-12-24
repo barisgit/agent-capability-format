@@ -813,13 +813,16 @@ proceed.
 - `all`: both behaviors are allowed.
 
 If a target cannot represent the requested mode, the adapter MUST emit a
-`lossy` diagnostic and SHOULD prefer the closest available behavior.
+`lossy` diagnostic and SHOULD prefer the closest available behavior. A
+target whose own default differs from `all` receives the mode explicitly:
+OpenCode output always carries `mode`.
 
 ### 10.4 `model`
 
 Canonical `model` accepts only `inherit` in v1. Concrete model aliases or
 provider model ids MUST be provided via `targets.<target>` extension
-data and are non-portable.
+data and are non-portable. A target that inherits by leaving the model out
+(OpenCode) receives no `model`, never the literal `inherit`.
 
 ### 10.5 No canonical tools/permissions
 
@@ -1771,7 +1774,10 @@ pending host reference (§13a.4.2) and an error
 (`acf.mcp.placeholder.pending`), so no host expands it after emission. The
 same holds for the other reference syntaxes a writer target expands in the
 config caplet writes: `{env:NAME}` and `{file:PATH}` (OpenCode, anywhere in
-`opencode.json`) and `$env:NAME` (pi-mcp-adapter). A reader keeps a server
+`opencode.json`) and `$env:NAME` (pi-mcp-adapter). Text that only Pi's
+built-in MCP support rewrites, such as `$NAME` or a leading `!`, is not such
+a reference: it stays a literal canonical value, which Pi alone refuses
+(§13a.4.3). A reader keeps a server
 whose source value holds such text whole as native remainder, because the
 text is literal only to its source host. A
 server whose meaning depends on a host
@@ -1799,8 +1805,10 @@ generated from those fields, so authoring one is `acf.extras.conflict`
 #### 13a.4.3 Per-target support
 
 N = native, T = translated, D = degraded, R = refused. Claude columns apply
-to both carriers unless a cell names the plugin carrier. Pi refers to the
-`pi-mcp-adapter` configuration, since Pi core has no MCP.
+to both carriers unless a cell names the plugin carrier. Pi refers to its
+`mcp.json`, which has two readers: Pi's built-in MCP support and the
+`pi-mcp-adapter` extension that replaces it when installed. A cell is N or T
+only where both honor the value.
 
 | Field                                         | Claude                                          | Codex                    | Cursor   | OpenCode                     | Pi       |
 | --------------------------------------------- | ----------------------------------------------- | ------------------------ | -------- | ---------------------------- | -------- |
@@ -1808,6 +1816,7 @@ to both carriers unless a cell names the plugin carrier. Pi refers to the
 | `transport: http`                             | N `type: http`                                  | N `url`                  | N `url`  | N `type: remote`             | N        |
 | `transport: sse`                              | N `type: sse`                                   | R                        | R        | R                            | R        |
 | `command`, `args`, `env`, `url`, literal `headers` | N                                          | N (`http_headers`)       | N        | T `environment` for `env`    | N        |
+| `env`/`headers` value Pi would rewrite (below) | N                                               | N                        | N        | N                            | R        |
 | `cwd`                                         | R                                               | N                        | R        | N                            | N        |
 | `${ACF_CAPABILITY_DIR}` in `command`, `args`, `env`, `cwd` | T `${CLAUDE_PLUGIN_ROOT}` (plugin), absolute (loose); R in `cwd` | T absolute | T absolute | T absolute             | T absolute |
 | `${ACF_CAPABILITY_DIR}` in `url`, `headers`   | R                                               | R                        | R        | R                            | R        |
@@ -1815,11 +1824,11 @@ to both carriers unless a cell names the plugin carrier. Pi refers to the
 | `enabled: false`, does not start (restricting) | T omitted                                | N `enabled = false`      | T omitted | N `enabled: false`          | T omitted |
 | `enabled: false`, dormant definition (descriptive) | D lossy                              | N                        | D lossy  | N                            | D lossy  |
 | `tools.enabled`                               | R                                               | N `enabled_tools`        | R        | R                            | R        |
-| `tools.disabled`                              | R                                               | N `disabled_tools`       | R        | R                            | N `excludeTools` |
+| `tools.disabled`                              | R                                               | N `disabled_tools`       | R        | R                            | N `toolExposure` + `excludeTools` |
 | `timeouts.startupMs`                          | D lossy                                         | N `startup_timeout_ms`   | D lossy  | D lossy                      | D lossy  |
 | `timeouts.toolMs` >= 1000                     | N `timeout`                                     | T `tool_timeout_sec` = ms / 1000 | D lossy | D lossy              | D lossy  |
 | `timeouts.toolMs` < 1000                      | D lossy (1000 ms minimum)                       | T `tool_timeout_sec` = ms / 1000 | D lossy | D lossy              | D lossy  |
-| `tools.promoted`                              | D lossy                                         | D lossy                  | D lossy  | D lossy                      | N `promotedTools` |
+| `tools.promoted`                              | D lossy                                         | D lossy                  | D lossy  | D lossy                      | N `toolExposure` + `promotedTools` |
 
 The `${ACF_CAPABILITY_DIR}` rows apply to each path placeholder:
 `${ACF_PACKAGE_DIR}` translates the same way, and `${ACF_HOOK_DIR}` becomes
@@ -1841,7 +1850,18 @@ keeps its default. Claude's `timeout` has a 1000 ms minimum, so a shorter
 `toolMs` is dropped, never clamped; Claude's startup timeout is the
 process-wide `MCP_TIMEOUT`, which caplet does not set. OpenCode's
 per-server `timeout` bounds startup, listing and tool calls together and is
-not written. The pi-mcp-adapter `excludeTools` also hides a tool whose name
+not written. For Pi, a denied tool is written as `toolExposure: hidden` and
+in `excludeTools`, a promoted one as `toolExposure: direct` and in
+`promotedTools`, because Pi's built-in MCP support reads only the first and
+pi-mcp-adapter only the second; a tool in both lists is hidden. Pi reads `*`
+in a tool name as a pattern where ACF names are exact, so Pi refuses a
+server that denies such a name and drops a whole `promoted` list that holds
+one. Pi's
+built-in MCP support also runs an `env` or `headers` value starting with `!`
+as a shell command and rewrites `$NAME`, `${NAME}`, `$$` and `$!`. A server
+with such a value, as written after path substitution, is refused on Pi; the
+diagnostic does not repeat the value, which may be a credential. The
+pi-mcp-adapter `excludeTools` also hides a tool whose name
 differs only in `-` versus `_` or equals a prefixed form, so it never hides
 fewer tools than declared. `tools.promoted` has no size limit; per-host
 budgets belong to the host. Claude `alwaysLoad` and OpenCode's per-server

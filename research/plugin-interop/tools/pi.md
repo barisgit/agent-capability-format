@@ -181,6 +181,19 @@ Consequently native config file and fields `command`, `args`, `env`, `cwd`, `env
 
 **ACF discrepancy:** Pi registry advertises MCP `"full"` and targets `~/.pi/agent/mcp.json` / `.pi/mcp.json`; generic emitter writes `/mcpServers/<name>`. These files do not establish native MCP support. (`packages/core/src/targets/registry.ts:224-230,255-258`; `packages/adapters/src/common/emitter.ts:304-317`)
 
+### Built-in MCP (Pi 1.5.0, 2026-12-24)
+
+Supersedes the statements above and in the sections below that Pi core has no MCP. Pi reads `~/.pi/agent/mcp.json` and, in a trusted project, `.pi/mcp.json` (`mcpServers`). An installed extension that registers `/mcp`, such as `pi-mcp-adapter`, replaces this support, and Pi then reads neither file itself. (`D/mcp.md`, Configure servers, Replace the built-in MCP support)
+
+- Server keys: `command`, `args`, `env`, `cwd`, `url`, `headers`, `oauth`, `type`, `timeout` (seconds per request, default 60), `enabled`, `exposure`, `toolExposure`, `description`. SSE is rejected.
+- `toolExposure` maps exact tool names or `*` patterns to `codemode`, `deferred`, `direct` or `hidden`; exact names win. A `hidden` tool is unreachable.
+- `env` and `headers` values: a leading `!` runs the rest as a shell command, `$NAME` and `${NAME}` expand, `$$` and `$!` are escapes. `command`, `args` and `cwd` expand only a leading `~/`. (`P/dist/core/resolve-config-value.js`, `P/dist/extensions/mcp/runtime.js`)
+
+Observed with `pi mcp list` in a throwaway home, adapter not installed:
+
+- `excludeTools: ["danger"]` alone left `danger` available; `toolExposure: { "danger": "hidden" }` listed it as hidden and `{ "search": "direct" }` as direct. Unknown keys were ignored.
+- A header `!touch <file>` on an HTTP server created the file.
+
 ## Other native capability types
 
 Packages natively declare only **extensions, skills, prompts, themes**. LSP manifests, output-style files, apps/connectors, monitors, statusline command files, and package-level `userConfig` schemas are **Not supported as documented native resource types**. Arbitrary integrations/UI are possible through extension code. (`D/packages.md:3-5,116-165`; `D/extensions.md:3-28`)

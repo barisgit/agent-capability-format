@@ -138,6 +138,80 @@ test("a disabled server with a tool filter is omitted, not refused, where disabl
   });
 });
 
+test("Pi hides denied tools and exposes promoted ones to Pi core and to pi-mcp-adapter", async () => {
+  // Both read the same mcp.json: Pi core only toolExposure, the adapter only the other two keys.
+  const tools = { disabled: ["delete", "shared"], promoted: ["search", "shared"] };
+  const { result, config } = await emitServers("pi", [{ ...stdio, tools }]);
+  expect(serverEntry("pi", config, "tools")).toMatchObject({
+    excludeTools: ["delete", "shared"],
+    promotedTools: ["search", "shared"],
+    toolExposure: { search: "direct", delete: "hidden", shared: "hidden" },
+  });
+  expect(result.diagnostics).toEqual([]);
+
+  const plain = await emitServers("pi", [stdio]);
+  expect(serverEntry("pi", plain.config, "tools")).not.toHaveProperty("toolExposure");
+});
+
+test("a value Pi would run or expand refuses the server on Pi only, without echoing it", async () => {
+  const forms = ["!s3cret run", "pa$s3cret", "a$$s3cret", "a$!s3cret"];
+  for (const value of forms) {
+    const servers: [string, McpServer][] = [
+      ["mcp.env=shell-syntax", { ...stdio, env: { TOKEN: value } }],
+      [
+        "mcp.headers=shell-syntax",
+        {
+          name: "tools",
+          transport: "http",
+          url: "https://mcp.example.com",
+          headers: { Authorization: value },
+        },
+      ],
+    ];
+    for (const [source, server] of servers) {
+      const pi = await emitServers("pi", [server]);
+      expect(pi.config).toBeUndefined();
+      expect(withCode(pi.result, "acf.support.refused").map((d) => d.data?.source)).toEqual([
+        source,
+      ]);
+      expect(JSON.stringify(pi.result.diagnostics)).not.toContain("s3cret");
+      for (const target of ["claude", "codex", "cursor", "opencode"]) {
+        const { result, config } = await emitServers(target, [server]);
+        expect(result.diagnostics).toEqual([]);
+        expect(JSON.stringify(serverEntry(target, config, "tools"))).toContain(value);
+      }
+    }
+  }
+  const plain = await emitServers("pi", [
+    { ...stdio, args: ["!literal", "$HOME"], env: { PRICE: "5$ or 1!", OPEN: "${TEAM" } },
+  ]);
+  expect(plain.result.diagnostics).toEqual([]);
+});
+
+test("a path placeholder that renders to a value Pi would expand is refused on Pi", async () => {
+  const server: McpServer = { ...stdio, env: { DIR: CAPABILITY_DIR } };
+  for (const directory of ["$TEAM", `${DOLLAR}{TEAM}`]) {
+    const model = { ...capabilityModel({ servers: [server] }), root: `/srv/${directory}/cap` };
+    const result = await emitModel(piAdapter, model, "/project/.pi", { carrier: "loose" });
+    expect(withCode(result, "acf.support.refused").map((d) => d.data?.source)).toEqual([
+      "mcp.env=shell-syntax",
+    ]);
+  }
+});
+
+test("a tool name Pi reads as a pattern is refused when denied and dropped when promoted", async () => {
+  const denied = await emitServers("pi", [{ ...stdio, tools: { disabled: ["search*"] } }]);
+  expect(denied.config).toBeUndefined();
+  expect(withCode(denied.result, "acf.support.refused").map((d) => d.data?.source)).toEqual([
+    "mcp.tools.disabled=wildcard",
+  ]);
+  const promoted = await emitServers("pi", [{ ...stdio, tools: { promoted: ["search*"] } }]);
+  expect(serverEntry("pi", promoted.config, "tools")).not.toHaveProperty("toolExposure");
+  expect(withCode(promoted.result, "acf.support.degraded")).toHaveLength(1);
+  const codex = await emitServers("codex", [{ ...stdio, tools: { disabled: ["search*"] } }]);
+  expect(serverEntry("codex", codex.config, "tools")?.disabled_tools).toEqual(["search*"]);
+});
+
 test("Codex servers live in a marked config.toml table that keeps user settings", async () => {
   const user = 'model = "o4"\n\n[mcp_servers.mine]\ncommand = "mine"\n';
   const { result, config } = await emitServers("codex", [stdio], {

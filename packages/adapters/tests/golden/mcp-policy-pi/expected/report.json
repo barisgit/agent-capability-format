@@ -18,7 +18,7 @@
     {
       "severity": "error",
       "code": "acf.support.refused",
-      "message": "MCP server filtered is blocked for pi by mcp.tools.enabled: pi cannot honor mcp.tools.enabled: pi-mcp-adapter has no tool allowlist. Recovery: exclude: { mcp: [filtered] } or except: [pi]",
+      "message": "MCP server filtered is blocked for pi by mcp.tools.enabled: pi cannot honor mcp.tools.enabled: pi-mcp-adapter, which can replace Pi's built-in MCP support, has no tool allowlist. Recovery: exclude: { mcp: [filtered] } or except: [pi]",
       "targetId": "pi",
       "capability": {
         "name": "demo"

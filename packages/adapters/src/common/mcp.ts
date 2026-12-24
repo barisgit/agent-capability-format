@@ -83,6 +83,9 @@ const placeholderRows = {
   headers: acfPathPlaceholders,
 } as const;
 
+/** Text Pi's built-in MCP support runs (a leading `!`) or rewrites in `env` and header values. */
+const SHELL_SYNTAX = /^!|\$(?:[$!]|[A-Za-z_]|\{[A-Za-z_]\w*\})/;
+
 /**
  * Renders `server` for `target` on `carrier` (default `loose`), substituting placeholders with
  * `values`. Reusable by every MCP writer, including the Claude plugin carrier, which passes its
@@ -123,6 +126,11 @@ export function renderNativeMcpServer(
         carried(`mcp.${field}=${placeholder}`);
     }
   };
+  // Checked as written: a substituted path can hold such text as well as the declared value.
+  const shellSyntax = (field: "env" | "headers", written: Record<string, string>): void => {
+    if (Object.values(written).some((value) => SHELL_SYNTAX.test(value)))
+      carried(`mcp.${field}=shell-syntax`);
+  };
 
   carried(`mcp.transport=${server.transport}`);
   const fields: Fields = {};
@@ -135,6 +143,7 @@ export function renderNativeMcpServer(
     if (server.env !== undefined && carried("mcp.env")) {
       placeholders("env", Object.values(server.env));
       fields.env = mapValues(server.env, substitute);
+      shellSyntax("env", fields.env);
     }
     if (server.cwd !== undefined && carried("mcp.cwd")) {
       placeholders("cwd", [server.cwd]);
@@ -148,6 +157,7 @@ export function renderNativeMcpServer(
     if (server.headers !== undefined && carried("mcp.headers")) {
       placeholders("headers", Object.values(server.headers));
       fields.headers = mapValues(server.headers, substitute);
+      shellSyntax("headers", fields.headers);
     }
   }
 
@@ -454,7 +464,7 @@ function serverPolicy(server: McpServer, carried: (field: string) => boolean): P
   const { tools, timeouts } = server;
   if (tools?.enabled !== undefined && carried("mcp.tools.enabled"))
     policy.toolsEnabled = tools.enabled;
-  if (tools?.disabled !== undefined && carried("mcp.tools.disabled"))
+  if (tools?.disabled !== undefined && carried(toolNamesField("disabled", tools.disabled)))
     policy.toolsDisabled = tools.disabled;
   if (timeouts?.startupMs !== undefined && carried("mcp.timeouts.startupMs"))
     policy.startupMs = timeouts.startupMs;
@@ -463,9 +473,15 @@ function serverPolicy(server: McpServer, carried: (field: string) => boolean): P
     const field = toolMs < 1000 ? "mcp.timeouts.toolMs=below-1000" : "mcp.timeouts.toolMs";
     if (carried(field)) policy.toolMs = toolMs;
   }
-  if (tools?.promoted !== undefined && carried("mcp.tools.promoted"))
+  if (tools?.promoted !== undefined && carried(toolNamesField("promoted", tools.promoted)))
     policy.toolsPromoted = tools.promoted;
   return policy;
+}
+
+/** The support row for a tool list; a name holding `*` has its own, since a host may read it as a pattern. */
+function toolNamesField(list: "disabled" | "promoted", names: readonly string[]): string {
+  const field = `mcp.tools.${list}`;
+  return names.some((name) => name.includes("*")) ? `${field}=wildcard` : field;
 }
 
 /** The carried policy values in each target's spelling (field-support server policy rows). */
@@ -485,10 +501,30 @@ function policyEntry(target: TargetId, policy: Policy): Record<string, unknown> 
     case "opencode":
       return defined({ enabled });
     case "pi":
-      return defined({ excludeTools: toolsDisabled, promotedTools: toolsPromoted });
+      return defined({
+        excludeTools: toolsDisabled,
+        promotedTools: toolsPromoted,
+        toolExposure: piToolExposure(toolsDisabled, toolsPromoted),
+      });
     default:
       return {};
   }
+}
+
+/**
+ * The same filters for Pi's built-in MCP support, which reads only `toolExposure`. The
+ * pi-mcp-adapter extension replaces that support and reads only the other two keys of the same
+ * file, so an entry carries both spellings. A tool both denied and promoted stays hidden.
+ */
+function piToolExposure(
+  disabled: readonly string[] = [],
+  promoted: readonly string[] = [],
+): Record<string, "direct" | "hidden"> | undefined {
+  if (disabled.length === 0 && promoted.length === 0) return undefined;
+  return Object.fromEntries([
+    ...promoted.map((tool) => [tool, "direct"] as const),
+    ...disabled.map((tool) => [tool, "hidden"] as const),
+  ]);
 }
 
 /** `record` without its undefined fields. */

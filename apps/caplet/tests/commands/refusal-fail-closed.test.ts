@@ -223,6 +223,34 @@ test("a refused server whose file the user edited stays, named in the drift warn
   }
 });
 
+test("apply removes a server an earlier caplet wrote with a value Pi runs as a command", async () => {
+  const scope = await makeScope();
+  try {
+    const mcp = path.join(scope.sourceRoot, "alpha", "mcp", "mcp.yml");
+    const env = (value: string) => `    env:\n      LABEL: "${value}"\n`;
+    // caplet 0.2.0 wrote the value as is. Its output differs from an ordinary value's only there,
+    // so an install of the ordinary value stands in for it once the source changes.
+    await writeText(mcp, `servers:\n${server("alpha-server", env("plain"))}${server("extra")}`);
+    const args = ["--cwd", scope.cwd, "--scope", "project", "--target", "pi"];
+    const file = path.join(scope.cwd, ".pi", "mcp.json");
+    const servers = async () =>
+      Object.keys((JSON.parse(await readText(file)) as { mcpServers: object }).mcpServers);
+    expect((await runCaplet(scope, ["apply", ...args])).exitCode).toBe(0);
+    expect(await servers()).toContain("alpha-server");
+
+    await writeText(mcp, `servers:\n${server("alpha-server", env("!run-me"))}${server("extra")}`);
+    const refused = await runCaplet(scope, ["update", ...args, "--yes"]);
+
+    expect(refused.exitCode).toBe(2);
+    expect(refused.stderr).toContain("MCP server alpha-server is removed from pi");
+    expect(refused.stderr).not.toContain("run-me");
+    expect(await servers()).not.toContain("alpha-server");
+    expect(await servers()).toContain("extra");
+  } finally {
+    await cleanup(scope);
+  }
+});
+
 test("a single-target run that removes a shared skill copy names the hosts that lose it", async () => {
   const scope = await makeScope();
   try {

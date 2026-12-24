@@ -1,0 +1,4 @@
+acf: 1
+name: wildcard-kit
+version: 1.0.0
+description: Server that denies a tool named with a star

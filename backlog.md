@@ -277,7 +277,7 @@ Open work found while finishing `plugin-interop-foundation`. Each entry: path, s
 - **Old lockfiles may hold credential URLs.** New sources with userinfo are rejected (`packages/installer/src/fetch.ts`, `apps/caplet/src/internal/manifest.ts`), but `parseLockEntry` accepts a lock written before that check and keeps the URL until the entry is rewritten.
 - **YAML merge keys in `agents/openai.yaml`.** `parseYaml` (`packages/core/src/yaml.ts`) does not enable merge keys, so `<<:` in a bundled `agents/openai.yaml` becomes a literal key. Codex's own handling is unverified.
 
-- **Pi MCP entries lose `description`.** The pi-mcp-adapter writer emits `{url}` only although Pi accepts `description` (found rolling out executor).
+- **Pi MCP entries lose `description` and timeouts.** The Pi writer emits neither, although Pi accepts `description` and its built-in MCP support a per-request `timeout` in seconds (`research/plugin-interop/tools/pi.md`).
 - **OpenCode user config split in two.** caplet writes `opencode.json` beside an existing `opencode.jsonc`; OpenCode merges both, but the user's settings now span two files. Write into the existing file when one exists.
 - **`hooks/<name>.yml` is silently ignored** like `mcp/` was before `acf.mcp.unknown-file`; same lookup, same fix.
 - **Held Claude plugin loses its generated files.** When the `--keep-data` uninstall of a retired plugin is held (`acf.claude.uninstall-held`), the sweep still deletes its generated files under `.acf/marketplace/plugins/<capability>/` and its `marketplace.json` while Claude keeps the plugin installed (`apps/caplet/src/internal/stale-sweep.ts`, `claude-retention.ts`). Predates fail-closed refusals, which now reach it too for a plugin a refusal blocks.

@@ -62,6 +62,7 @@ const SRC = {
   codexMcp: `${RESEARCH}/tools/codex.md#Native config.toml`,
   cursorMcp: `${RESEARCH}/tools/cursor.md#Files and fields`,
   opencodeMcp: `${RESEARCH}/tools/opencode.md#MCP servers`,
+  piMcp: `${RESEARCH}/tools/pi.md#Built-in MCP (Pi 1.5.0, 2026-12-24)`,
   mcpTable: `${RESEARCH}/facets/mcp.md#3.1 Table A - current and planned writer targets`,
   claudeManifest: `${RESEARCH}/tools/claude-code.md#Plugin layout and manifest`,
 } as const;
@@ -364,6 +365,11 @@ const CLAUDE_TOOL_FILTER =
 const OPENCODE_TIMEOUT =
   "OpenCode's per-server timeout in opencode.json bounds startup, tool listing and tool calls together, so caplet does not write it and OpenCode's default applies";
 
+const piRewritesValue = refused(
+  "Pi runs a value starting with ! as a shell command and rewrites $NAME, its braced form, $$ and $!",
+  SRC.piMcp,
+);
+
 const mcpFields: FieldSupport[] = [
   field("mcp", "mcp.transport=stdio", "functional", {
     ...claude(native("command", SRC.claudeMcp)),
@@ -451,6 +457,15 @@ const mcpFields: FieldSupport[] = [
     capletDataDir,
   ),
   cwdPlaceholderRow(`mcp.cwd=${acfDataDirPlaceholder}`, capletDataDir),
+  // A written value that starts with ! or holds $NAME, ${NAME}, $$ or $!. Only Pi rewrites it.
+  sameKey("mcp", "mcp.env=shell-syntax", "functional", "env", {
+    opencode: native("environment", SRC.opencodeMcp),
+    pi: piRewritesValue,
+  }),
+  sameKey("mcp", "mcp.headers=shell-syntax", "functional", "headers", {
+    codex: native("http_headers", SRC.codexMcp),
+    pi: piRewritesValue,
+  }),
   ...serverPolicyFields(),
 ];
 
@@ -493,6 +508,20 @@ function serverPolicyFields(): FieldSupport[] {
   };
   const notPromoted = (reason: string, source: string) =>
     degraded(`${reason}, so the tools load as the host decides`, source);
+  const promotedElsewhere = {
+    ...claude(
+      notPromoted(
+        "Claude's alwaysLoad loads every tool of a server, not chosen ones",
+        SRC.claudeMcp,
+      ),
+    ),
+    codex: notPromoted("Codex has no per-tool promotion", SRC.codexMcp),
+    cursor: notPromoted("Cursor has no per-tool promotion", SRC.cursorMcp),
+    opencode: notPromoted(
+      "OpenCode's codemode switch applies to a whole server, not chosen tools",
+      SRC.opencodeMcp,
+    ),
+  };
   return [
     field("mcp", "mcp.enabled=false", "restricting", {
       ...claude(omitted(SRC.claudeMcpExpansion)),
@@ -513,17 +542,32 @@ function serverPolicyFields(): FieldSupport[] {
       codex: native("enabled_tools", SRC.codexMcp),
       cursor: cursorToolFilter,
       opencode: opencodeToolFilter,
-      pi: noToolFilter("pi-mcp-adapter has no tool allowlist", SRC.mcpTable),
+      pi: noToolFilter(
+        "pi-mcp-adapter, which can replace Pi's built-in MCP support, has no tool allowlist",
+        SRC.mcpTable,
+      ),
     }),
     field("mcp", "mcp.tools.disabled", "restricting", {
       ...claudeToolFilter,
       codex: native("disabled_tools", SRC.codexMcp),
       cursor: cursorToolFilter,
       opencode: opencodeToolFilter,
-      pi: native("excludeTools", SRC.mcpTable, {
+      pi: native("toolExposure hidden, and excludeTools for pi-mcp-adapter", SRC.piMcp, {
         condition:
-          "it also hides a tool whose name differs only in - versus _ or equals a prefixed form, so it never hides fewer tools",
+          "excludeTools also hides a tool whose name differs only in - versus _ or equals a prefixed form, so it never hides fewer tools",
       }),
+    }),
+    // A tool name holding *, which ACF reads as an exact name.
+    field("mcp", "mcp.tools.disabled=wildcard", "restricting", {
+      ...claudeToolFilter,
+      codex: native("disabled_tools", SRC.codexMcp),
+      cursor: cursorToolFilter,
+      opencode: opencodeToolFilter,
+      pi: refused(
+        "Pi reads * in a tool name as a pattern, so it would hide other tools too",
+        SRC.piMcp,
+        "mcp-tool-wildcard-pi",
+      ),
     }),
     field("mcp", "mcp.timeouts.startupMs", "descriptive", {
       ...claude(
@@ -551,19 +595,12 @@ function serverPolicyFields(): FieldSupport[] {
       ...toolTimeoutElsewhere,
     }),
     field("mcp", "mcp.tools.promoted", "descriptive", {
-      ...claude(
-        notPromoted(
-          "Claude's alwaysLoad loads every tool of a server, not chosen ones",
-          SRC.claudeMcp,
-        ),
-      ),
-      codex: notPromoted("Codex has no per-tool promotion", SRC.codexMcp),
-      cursor: notPromoted("Cursor has no per-tool promotion", SRC.cursorMcp),
-      opencode: notPromoted(
-        "OpenCode's codemode switch applies to a whole server, not chosen tools",
-        SRC.opencodeMcp,
-      ),
-      pi: native("promotedTools", SRC.mcpTable),
+      ...promotedElsewhere,
+      pi: native("toolExposure direct, and promotedTools for pi-mcp-adapter", SRC.piMcp),
+    }),
+    field("mcp", "mcp.tools.promoted=wildcard", "descriptive", {
+      ...promotedElsewhere,
+      pi: notPromoted("Pi reads * in a tool name as a pattern", SRC.piMcp),
     }),
   ];
 }

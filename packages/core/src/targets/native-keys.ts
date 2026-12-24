@@ -254,7 +254,8 @@ const mcpKeys: Record<TargetId, Record<string, KeySpec>> = {
     timeout: descriptive(z.number().int().positive()),
     oauth: pend("functional", "mcp.oauth", z.union([object, z.literal(false)])),
   },
-  // facets/mcp.md: Pi MCP is the pi-mcp-adapter extension (ServerEntry in its types.ts).
+  // facets/mcp.md: the pi-mcp-adapter extension (ServerEntry in its types.ts). `toolExposure` is
+  // the only key listed from Pi's built-in MCP support, which reads the same file.
   pi: {
     ...MCP_PROCESS_KEYS,
     description: descriptive(str),
@@ -267,6 +268,7 @@ const mcpKeys: Record<TargetId, Record<string, KeySpec>> = {
     excludeTools: gen("restricting", "mcp.tools.disabled", strList),
     directTools: pend("descriptive", "mcp.tools.loading", z.union([bool, strList])),
     promotedTools: gen("descriptive", "mcp.tools.promoted", strList),
+    toolExposure: gen("restricting", "mcp.tools.disabled", z.record(z.string(), str)),
     lifecycle: functional(z.enum(["keep-alive", "lazy", "eager"])),
     idleTimeout: functional(num.nonnegative()),
     exposeResources: offRestricts(functional(bool)),

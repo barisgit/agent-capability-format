@@ -24,7 +24,7 @@ The canonical MCP server SHALL accept `tools.enabled` (non-empty allowlist of ex
 
 #### Scenario: Denylist to Pi
 - **WHEN** a server with `tools.disabled: [delete_index]` is planned for Pi
-- **THEN** the pi-mcp-adapter entry contains `"excludeTools": ["delete_index"]`
+- **THEN** the Pi entry contains `"toolExposure": { "delete_index": "hidden" }` for Pi's built-in MCP support and `"excludeTools": ["delete_index"]` for pi-mcp-adapter
 
 #### Scenario: Empty allowlist
 - **WHEN** a server declares `tools: { enabled: [] }`
@@ -50,7 +50,7 @@ The canonical MCP server SHALL accept `tools.promoted` (exact tool names), `desc
 
 #### Scenario: Promoted tools to Pi and Claude
 - **WHEN** a server with `tools.promoted: [search]` is planned for Pi and Claude
-- **THEN** the pi-mcp-adapter entry contains `"promotedTools": ["search"]` and the Claude entry has no `alwaysLoad` key, with a `lossy` diagnostic
+- **THEN** the Pi entry contains `"toolExposure": { "search": "direct" }` and `"promotedTools": ["search"]`, and the Claude entry has no `alwaysLoad` key, with a `lossy` diagnostic
 
 #### Scenario: Direct consumer
 - **WHEN** a direct consumer reads the server through `getMcpServers`
@@ -77,12 +77,20 @@ A `${...}` reference other than the ACF path and data placeholders in a canonica
 - **WHEN** a native ACF server declares `args: ["--key={env:API_KEY}"]`
 - **THEN** validation fails with `acf.mcp.placeholder.pending` on `args[0]`, so OpenCode never receives a value it would expand
 
+#### Scenario: Header value Pi would run
+- **WHEN** a native ACF server declares `headers: { X-Demo: "!touch /tmp/x" }`
+- **THEN** Pi refuses the server with `acf.support.refused` by `mcp.headers=shell-syntax` without echoing the value, an earlier caplet-owned entry is removed from Pi's `mcp.json`, and every other target receives the literal value
+
+#### Scenario: Denied tool name holding a star
+- **WHEN** a server declares `tools.disabled: ["search*"]`
+- **THEN** Pi refuses the server by `mcp.tools.disabled=wildcard`, because Pi would hide every tool the pattern matches, and Codex receives the exact name
+
 #### Scenario: Host environment reference in a canonical field
 - **WHEN** a native ACF server declares `env: { API_KEY: "${API_KEY}" }`
 - **THEN** validation fails with `acf.mcp.placeholder.pending` on `env.API_KEY`, naming `targets.<target>.native` and package-level `targets.claude.native.mcpServers`, and nothing is written
 
 ### Requirement: Native keys of promoted MCP fields
-A native key that a canonical server field generates (Claude `timeout`, Codex `enabled`, `enabled_tools`, `disabled_tools`, `startup_timeout_ms`, `startup_timeout_sec`, `tool_timeout_sec`, OpenCode `enabled`, pi-mcp-adapter `excludeTools`, `promotedTools`) SHALL be `acf.extras.conflict` when authored as an extra, and readers SHALL project it into the canonical field.
+A native key that a canonical server field generates (Claude `timeout`, Codex `enabled`, `enabled_tools`, `disabled_tools`, `startup_timeout_ms`, `startup_timeout_sec`, `tool_timeout_sec`, OpenCode `enabled`, Pi `toolExposure`, pi-mcp-adapter `excludeTools`, `promotedTools`) SHALL be `acf.extras.conflict` when authored as an extra, and readers SHALL project it into the canonical field.
 
 #### Scenario: Claude tool timeout read as the canonical field
 - **WHEN** a Claude plugin server declares `"timeout": 30000` and the capability is installed for Claude and Codex
@@ -95,7 +103,7 @@ A native key that a canonical server field generates (Claude `timeout`, Codex `e
 ## MODIFIED Requirements
 
 ### Requirement: Per-target MCP support
-MCP writers SHALL apply this table. Columns as in the skill table; Pi refers to the `pi-mcp-adapter` configuration that caplet's Pi target writes, since Pi core has no MCP.
+MCP writers SHALL apply this table. Columns as in the skill table; Pi refers to the `mcp.json` that caplet's Pi target writes, which Pi's built-in MCP support reads unless the `pi-mcp-adapter` extension replaces it; a cell is N or T only where both honor the value.
 
 | Canonical | Class | CC/p | CC/l | CX | CU | OC | PI |
 |---|---|---|---|---|---|---|---|
@@ -109,19 +117,22 @@ MCP writers SHALL apply this table. Columns as in the skill table; Pi refers to 
 | `args`, `env` | functional | N | N | N | N | T `environment` | N |
 | `cwd` | functional | R | R | N | R | N | N |
 | `url`, literal `headers` | functional | N | N | N `url`, `http_headers` | N | N | N |
+| `env` or `headers` value written with a leading `!`, `$NAME`, `${NAME}`, `$$` or `$!` | functional | N | N | N | N | N | R |
 | `${ACF_CAPABILITY_DIR}` in `args`, `env`, `cwd` | functional | T `${CLAUDE_PLUGIN_ROOT}` | T absolute | T absolute | T absolute | T absolute | T absolute |
 | `${ACF_CAPABILITY_DIR}` in `url`, `headers` | functional | R | R | R | R | R | R |
 | `${ACF_DATA_DIR}` in `args`, `env`, `cwd` | functional | T `${CLAUDE_PLUGIN_DATA}` | T caplet dir | T caplet dir | T caplet dir | T caplet dir | T caplet dir |
 | `enabled: false`, server does not start | restricting | T omitted | T omitted | N `enabled = false` | T omitted | N `enabled: false` | T omitted |
 | `enabled: false`, definition stays installed | descriptive | D | D | N | D | N | D |
 | `tools.enabled` | restricting | R | R | N `enabled_tools` | R | R | R |
-| `tools.disabled` | restricting | R | R | N `disabled_tools` | R | R | N `excludeTools` |
+| `tools.disabled` | restricting | R | R | N `disabled_tools` | R | R | N `toolExposure` + `excludeTools` |
+| `tools.disabled` with a name holding `*` | restricting | R | R | N `disabled_tools` | R | R | R |
 | `timeouts.startupMs` | descriptive | D | D | N `startup_timeout_ms` | D | D | D |
 | `timeouts.toolMs` at least 1000 | descriptive | N `timeout` | N `timeout` | T `tool_timeout_sec` = ms / 1000 | D | D | D |
 | `timeouts.toolMs` below 1000 | descriptive | D | D | T `tool_timeout_sec` = ms / 1000 | D | D | D |
-| `tools.promoted` | descriptive | D | D | D | D | D | N `promotedTools` |
+| `tools.promoted` | descriptive | D | D | D | D | D | N `toolExposure` + `promotedTools` |
+| `tools.promoted` with a name holding `*` | descriptive | D | D | D | D | D | D |
 
-Every D cell reports `acf.support.degraded` with severity `lossy`. The pi-mcp-adapter cells follow the fork caplet's Pi target writes, which has `excludeTools` and `promotedTools` but no allowlist, disable switch or per-server timeouts; its `excludeTools` also hides `-`/`_` variants and prefixed names, so it never hides fewer tools than declared. The Claude `cwd` cells are refusals with `verified` evidence: Claude ignores a server `cwd` key (both `${CLAUDE_PLUGIN_ROOT}` and absolute values) and starts plugin stdio servers in the directory `claude` was launched from, not the plugin root (Claude 2.1.97). This includes the plugin-root `cwd` that the Agent Plugins reader materializes; a POSIX `cd` wrapper is not used because it changes the executed command and fails on Windows. Placeholders inside `cwd` follow the `cwd` row: where `cwd` is refused, so is every placeholder in it. The Cursor `cwd` cell is a refusal because Cursor documents `cwd` only for plugin MCP servers and its behavior for the loose `.cursor/mcp.json` is unknown. Path placeholders in `url` and `headers` are refused everywhere because no tool shares a meaning for a filesystem path in a URL. Every `${ACF_CAPABILITY_DIR}` row applies to each path placeholder, as its own registry row: `${ACF_PACKAGE_DIR}` translates the same way, and `${ACF_HOOK_DIR}`, which in an MCP value names the directory of the capability's MCP file, becomes `${CLAUDE_PLUGIN_ROOT}/<that directory>` in a Claude plugin and its absolute path on loose carriers.
+Every D cell reports `acf.support.degraded` with severity `lossy`. The Pi cells are limited by the pi-mcp-adapter fork, which has `excludeTools` and `promotedTools` but no allowlist, disable switch or per-server timeouts; its `excludeTools` also hides `-`/`_` variants and prefixed names, so it never hides fewer tools than declared. The Claude `cwd` cells are refusals with `verified` evidence: Claude ignores a server `cwd` key (both `${CLAUDE_PLUGIN_ROOT}` and absolute values) and starts plugin stdio servers in the directory `claude` was launched from, not the plugin root (Claude 2.1.97). This includes the plugin-root `cwd` that the Agent Plugins reader materializes; a POSIX `cd` wrapper is not used because it changes the executed command and fails on Windows. Placeholders inside `cwd` follow the `cwd` row: where `cwd` is refused, so is every placeholder in it. The Cursor `cwd` cell is a refusal because Cursor documents `cwd` only for plugin MCP servers and its behavior for the loose `.cursor/mcp.json` is unknown. Path placeholders in `url` and `headers` are refused everywhere because no tool shares a meaning for a filesystem path in a URL. Every `${ACF_CAPABILITY_DIR}` row applies to each path placeholder, as its own registry row: `${ACF_PACKAGE_DIR}` translates the same way, and `${ACF_HOOK_DIR}`, which in an MCP value names the directory of the capability's MCP file, becomes `${CLAUDE_PLUGIN_ROOT}/<that directory>` in a Claude plugin and its absolute path on loose carriers.
 
 #### Scenario: Agent Plugins server with cwd to Claude
 - **WHEN** an Agent Plugins server with `"cwd": "./server"` is planned for Claude
