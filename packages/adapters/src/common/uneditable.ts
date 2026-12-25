@@ -6,6 +6,7 @@
 import type { AcfOwnership, Diagnostic, TargetId } from "@caplet/core";
 import { jsonEditProblem } from "./json-merge.js";
 import { markerProblem } from "./markers.js";
+import { tomlEditProblem } from "./toml.js";
 import { isTomlRegionName } from "./toml-region.js";
 
 /** The diagnostic code of a file caplet changes nothing in; the rest of the plan still applies. */
@@ -19,8 +20,9 @@ export function regionEditProblem(
   if (text === null) return null;
   const pointers = owns.flatMap((own) => (own.kind === "json-pointer" ? [own.pointer] : []));
   if (pointers.length > 0) return jsonEditProblem(text, pointers);
-  const markdown = owns.some((own) => own.kind === "marker" && !isTomlRegionName(own.name));
-  return markdown ? markerProblem(text) : null;
+  const marker = owns.find((own) => own.kind === "marker");
+  if (marker === undefined) return null;
+  return isTomlRegionName(marker.name) ? tomlEditProblem(text) : markerProblem(text);
 }
 
 /** `acf.apply.uneditable` (error): caplet writes nothing to `file` and keeps what it recorded. */

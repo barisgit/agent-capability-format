@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { extractMarkedBlock, removeMarkedBlock, replaceMarkedBlock } from "../src/common/markers";
+import { regionEditProblem } from "../src/common/uneditable";
 
 const name = "mcp_servers.a";
 const begin = `# acf:begin ${name}`;
@@ -62,9 +63,95 @@ test("the server's sub-tables count as its content wherever they are", () => {
   expect(extractMarkedBlock(outside, name)).toBe(`${own}\n\n${tools}`);
 });
 
-test("an unterminated value does not extend the region over the rest of the file", () => {
-  for (const broken of ['args = ["x"', "notes = '''x", 'command = "x']) {
-    const text = `${begin}\n[mcp_servers.a]\n${broken}\n\n[mine]\nk = 1\n`;
-    expect(removeMarkedBlock(text, name)).toBe("[mine]\nk = 1\n");
+const owns = [{ kind: "marker", name } as const];
+
+test("a header names its table by value however it is written", () => {
+  for (const header of [
+    '[mcp_servers."\\U00000061"]',
+    '[mcp_servers."\\u0061"]',
+    '["mcp\\x5fservers".a]',
+    "[ mcp_servers . 'a' ] # [mcp_servers.b]",
+  ]) {
+    const text = `${begin}\n${header}\ncommand = "old"\n${end}\n`;
+    expect(regionEditProblem(text, owns)).toBeNull();
+    expect(replaceMarkedBlock(text, name, next)).toBe(`${begin}\n${next}\n${end}\n`);
+    expect(removeMarkedBlock(text, name)).toBe("");
   }
+  const other = `${begin}\n${own}\n\n[mcp_servers."\\e\\"\\U0001F600"]\ncommand = "m"\n${end}\n`;
+  expect(extractMarkedBlock(other, name)).toBe(own);
+});
+
+test("a line that is not TOML makes the file uneditable, inside and outside the region", () => {
+  for (const [broken, column] of [
+    ['[mcp_servers."\\q"]', 14],
+    ['[mcp_servers."\\uD800"]', 14],
+    ['[mcp_servers."\\U00110000"]', 14],
+    ["[mcp_servers.é]", 14],
+    ["[mcp_servers.a", 15],
+    ["[mcp_servers.a] x", 17],
+    ["[[mcp_servers.a]", 16],
+    ['"\\z" = 1', 1],
+    ["k", 2],
+    ["k = ", 5],
+    ["k = 1 2", 7],
+    ["k = maybe", 5],
+    ['k = "\\z"', 5],
+    ['k = "x', 5],
+    ["k = '''x", 5],
+    ['k = ["x"', undefined],
+    ["k = { a = 1", undefined],
+    ["k = 1\u00a0", 6],
+    ["# \u0000", 3],
+    ["k = 1\rj = 2", 6],
+  ] as const) {
+    for (const text of [
+      `${begin}\n${broken}\n${own}\n${end}\n`,
+      `${begin}\n${own}\n${end}\n\n${broken}\n`,
+    ]) {
+      const line = text.slice(0, text.indexOf(`\n${broken}\n`) + 1).split("\n").length;
+      const at = column === undefined ? "" : `line ${line}, column ${column}`;
+      expect(regionEditProblem(text, owns)).toContain(`it is not valid TOML at ${at}`);
+      expect(() => extractMarkedBlock(text, name)).toThrow("not valid TOML");
+      expect(() => replaceMarkedBlock(text, name, next)).toThrow("not valid TOML");
+      expect(() => removeMarkedBlock(text, name)).toThrow("not valid TOML");
+    }
+  }
+});
+
+test("every kind of TOML value is read to its end", () => {
+  const values = [
+    "0",
+    "-1_000",
+    "0xdead_BEEF",
+    "0o17",
+    "0b1_0",
+    "3.14",
+    "-2.5e-3",
+    "1e+21",
+    "+inf",
+    "nan",
+    "true",
+    "1979-05-27",
+    "1979-05-27 07:32:00.5Z",
+    "1979-05-27T07:32-07:00",
+    "07:32:00",
+    "''",
+    "'C:\\q'",
+    '"\\b\\t\\n\\f\\r\\e\\"\\\\\\x00\\u00E9 # ]"',
+    '""',
+    '""""a""""',
+    '"""\n[mcp_servers.a]\n\\\n  x ""\\" """',
+    "''''[x]'''''",
+    "[]",
+    '[ 1, [ "]", ], # ]\n  { "a.b" = 1, c.d = [2] },\n]',
+    "{}",
+    '{ a = "}", b = { c = 1 } }',
+    "{\n  a = 1, # }\n}",
+  ];
+  const lines = values.map((value, index) => `k${index} = ${value} # note`).join("\r\n");
+  const text = `\ufeff${lines}\r\n${begin}\n${own}\n${end}`;
+
+  expect(regionEditProblem(text, owns)).toBeNull();
+  expect(extractMarkedBlock(text, name)).toBe(own);
+  expect(removeMarkedBlock(text, name)).toBe(`\ufeff${lines}\r\n`);
 });

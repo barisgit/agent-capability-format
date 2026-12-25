@@ -3139,8 +3139,9 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
   targets, `add` included, continue, and the command exits 2. This holds for
   a JSON file that does not parse (comments and trailing commas are not
   supported), whose root or a value on the way to an owned entry is not an
-  object, or that repeats a key on that way; and for a Markdown file with an
-  unpaired marker. A begin marker pairs only with the next end marker of its
+  object, or that repeats a key on that way; for a Codex `config.toml` with
+  a key or line that is not TOML; and for a Markdown file with an unpaired
+  marker. A begin marker pairs only with the next end marker of its
   name when no other begin marker of that name lies between them.
 - Adapters MUST preserve unowned content byte-for-byte in any file they
   patch. Reformatting outside owned regions is forbidden.

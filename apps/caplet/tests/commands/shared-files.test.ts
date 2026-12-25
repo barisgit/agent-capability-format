@@ -221,3 +221,26 @@ test("a repeated key of one capability's server keeps every capability off the f
   expect(await readText(file)).toBe(text);
   expect(await recorded(".cursor", "mcp.json")).toEqual(["alpha-cap"]);
 });
+
+test("a Codex table is caplet's own however its header spells the name", async () => {
+  const config = path.join(scope.cwd, ".codex", "config.toml");
+  await setTargets("codex");
+  await setSources("alpha");
+  expect((await run("apply")).exitCode).toBe(0);
+  const written = await readText(config);
+  const spelled = (header: string) => written.replace("[mcp_servers.alpha-server]", header);
+  await writeText(config, spelled('[mcp_servers."\\U00000061lpha-server"]'));
+
+  expect((await run("check")).exitCode).toBe(1);
+  expect((await run("apply")).exitCode).toBe(0);
+  expect(await readText(config)).toBe(written);
+
+  const unreadable = spelled('[mcp_servers."\\qlpha-server"]');
+  await writeText(config, unreadable);
+  for (const command of ["apply", "check", "status", "update"]) {
+    await expectUneditable(config, "not valid TOML at line 2, column 14", command);
+  }
+  await expectUneditable(config, "not valid TOML", "remove", "alpha-cap");
+  expect(await readText(config)).toBe(unreadable);
+  expect(await recorded(".codex", "config.toml")).toEqual(["alpha-cap"]);
+});

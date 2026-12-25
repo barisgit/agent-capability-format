@@ -3,7 +3,8 @@
  * between `# acf:begin mcp_servers.<name>` and its end marker, with that table's own sub-tables.
  * Codex attaches comments to the table after them, so its edits put other tables before the end
  * marker or delete the marker with a table; the region is therefore read from the TOML structure
- * and everything else in it is kept.
+ * and everything else in it is kept. The functions throw on text that is not TOML; callers check
+ * `tomlEditProblem` first.
  */
 import { startsWithPath, type TomlItem, tomlItems } from "./toml.js";
 
@@ -119,8 +120,8 @@ function ownRuns(
   for (const item of items) {
     if (item.kind === "comment") continue;
     if (item.kind === "table") {
-      const path = item.path ?? [];
-      const exact = path.length === table.length && !found && item.array !== true;
+      const { path } = item;
+      const exact = path.length === table.length && !found && !item.array;
       const own = startsWithPath(path, table) && (path.length > table.length || exact);
       if (exact && own) found = true;
       if (!own) {

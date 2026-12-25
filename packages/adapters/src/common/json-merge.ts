@@ -3,6 +3,7 @@
  * (formatting, key order, other entries) byte for byte.
  */
 import { isRecord } from "@caplet/core";
+import { lineAndColumn } from "./position.js";
 import { ownValue, setOwn } from "./records.js";
 
 type JsonContainer = Record<string, unknown> | unknown[];
@@ -74,11 +75,6 @@ function pointerProblem(text: string, segments: readonly string[]): string | nul
     end = member.valueEnd;
   }
   return null;
-}
-
-function lineAndColumn(text: string, offset: number): string {
-  const lines = text.slice(0, offset).split("\n");
-  return `line ${lines.length}, column ${(lines.at(-1) ?? "").length + 1}`;
 }
 
 /** The offset of the first token `JSON.parse` rejects in `text`; runtimes report it differently. */

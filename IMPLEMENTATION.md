@@ -947,9 +947,10 @@ adapter that needs them:
   the server's own tables are its content, other tables and comments in it are
   kept, and a missing end marker is recovered from the table structure. Any
   other region has HTML comment markers and is caplet's from marker to marker;
-  these functions throw when one of its markers is unpaired.
+  these functions throw when one of its markers is unpaired, and in
+  `config.toml` when a line is not TOML 1.1.
 - `regionEditProblem(text, owns)` says why caplet cannot edit those regions of
-  a shared file (`jsonEditProblem`, `markerProblem`), or null. Writers call it
+  a shared file (`jsonEditProblem`, `markerProblem`, `tomlEditProblem`), or null. Writers call it
   before reading or changing a region and report `uneditableFile` instead of a
   diff.
 - `makeFileDiff(path, before, after, owns, modes?)` builds a `FileDiff`.
@@ -2498,7 +2499,7 @@ acf.apply.drift                              # owned content changed since plann
 acf.apply.outside-root                       # write would escape the output root (error)
 acf.apply.unrecorded                         # up-to-date marker region without a sidecar entry; apply records it (warn)
 acf.apply.unowned                            # unowned file or capability directory differs from desired content (error)
-acf.apply.uneditable                         # shared host file caplet cannot edit safely (invalid JSON, a non-object or repeated key on the way, an unpaired Markdown marker); left as it is while the rest applies (error)
+acf.apply.uneditable                         # shared host file caplet cannot edit safely (invalid JSON, a non-object or repeated key on the way, an unpaired Markdown marker, a config.toml line that is not TOML); left as it is while the rest applies (error)
 acf.remove.snapshot-kept                     # remove left a snapshot directory no lock entry records (warn)
 acf.emit.managed-notice-reserved-path        # capability ships a file at the reserved notice name (error)
 acf.emit.managed-notice-destination-collision # reserved notice path holds a file caplet does not own (error)
