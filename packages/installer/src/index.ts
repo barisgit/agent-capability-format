@@ -1,4 +1,8 @@
-export { missingManifestDiagnostic, readCapabilitiesYml } from "./capabilities-yml.js";
+export {
+  danglingManifest,
+  missingManifestDiagnostic,
+  readCapabilitiesYml,
+} from "./capabilities-yml.js";
 export { detectLockDrift } from "./drift.js";
 export type { FetchedCapability, FetchOptions } from "./fetch.js";
 export { fetchCapability } from "./fetch.js";

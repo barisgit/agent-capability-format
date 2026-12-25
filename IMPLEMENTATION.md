@@ -1805,7 +1805,7 @@ export async function discoverScopes(cwd: string, home = homedir()): Promise<Sco
 For each `ScopeRoot`, the resolver:
 
 1. parses `capabilities.yml` if present (§7.2). When it is missing while the
-   lock has entries, resolution fails with `acf.capabilities-yml.missing`;
+   lock has entries, or a dangling link, resolution fails with `acf.capabilities-yml.missing`;
    caplet also refuses it before any command touches the scope when a sidecar
    records a capability that is gone (`internal/missing-manifest.ts`),
 2. parses `capabilities.lock` if present (§7.5),
@@ -2491,7 +2491,7 @@ acf.taxonomy.operation.unmapped              # internal alias used in adapter-si
 # capabilities.yml + lockfile
 acf.capabilities-yml.source.unknown-scheme
 acf.capabilities-yml.duplicate-entry
-acf.capabilities-yml.missing                 # no capabilities.yml while something is installed for the scope (error)
+acf.capabilities-yml.missing                 # no capabilities.yml while something is installed for the scope, or a dangling link (error)
 acf.capabilities-yml.unknown-key             # key capabilities.yml does not define (error)
 acf.capabilities-yml.invalid                 # any other capabilities.yml value fails its schema (error)
 acf.caplet-yml.invalid                       # caplet.yml value fails its schema (error)

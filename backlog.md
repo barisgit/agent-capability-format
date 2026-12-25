@@ -254,6 +254,12 @@ Open work found while finishing `plugin-interop-foundation`. Each entry: path, s
 - **Frozen restore rewrites lock entries written before per-capability records.** `packages/installer/src/resolve.ts` `fetchEntry`: under `--frozen`, restoring such an entry writes the fresh entry, so the lock gains `resolvedCapabilities` at the same sha, and an entry keyed by a legacy source id keeps that id. Provenance is unchanged, but it is a lock write under frozen. Suspected fix: under frozen keep the locked entry (`withSelection(locked)`).
 - **Non-EPIPE output errors bypass command error reporting.** `apps/caplet/src/bin.ts` throws from the stream error listener (for example `ENOSPC` writing to `/dev/full`), outside the command's catch. The process fails, but prints an uncaught stack and can omit the `--json` error envelope. This remains separate from dropping closed-pipe output.
 - **Configured scope output roots can alias.** `apps/caplet/src/internal/workflow.ts` `installRootFor` accepts equal `targets.<t>.out.user` and `out.project` directories. Root and sidecar maps identify roots by path, so two same-named scope capabilities can address the same native artifacts despite scope-qualified report identities. Needs a separate output-root isolation contract and regression.
+- **A deleted manifest and lock look like a hand-written tree.** When both
+  `capabilities.yml` and `capabilities.lock` are deleted while the snapshots stay
+  in `capabilities/`, caplet loads every snapshot as hand-written, without its
+  selection, and can re-enable an excluded component such as an MCP server. A
+  dangling `capabilities.yml` link is refused. Telling the two apart needs a
+  record of caplet's own snapshots outside those files.
 - **`caplet.yml`'s `emit.scope` is accepted but ignored by the CLI.** `packages/core/src/schemas/index.ts` validates it, but `apps/caplet/src/internal/args.ts` `readScope` defaults directly to `all` without consulting config, unlike target selection. `IMPLEMENTATION.md` §8.3 describes a flag override of config. Decide whether to honor the setting or remove it from the config contract.
 
 - **Pending inline MCP server fingerprinted by the whole manifest.** `remainderExecutables` (`packages/core/src/emit/remainder-executables.ts`) fingerprints every file in a remainder component's `paths`; a foreign Claude plugin's pending server lists `.claude-plugin/plugin.json`, so a version-only bump reports an executable change. `nativeServerExecutables` already drops the manifest path; the foreign path should do the same.

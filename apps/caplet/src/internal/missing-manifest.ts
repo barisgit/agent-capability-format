@@ -7,14 +7,14 @@ import {
   type ScopeRoot,
   targetIds,
 } from "@caplet/core";
-import { missingManifestDiagnostic, readLockfile } from "@caplet/installer";
+import { danglingManifest, missingManifestDiagnostic, readLockfile } from "@caplet/installer";
 import { readSidecar, sidecarPath } from "../apply/sidecar.js";
 import { validationError } from "./args.js";
 import { exists } from "./fs.js";
 import { scopeOutputRoots } from "./workflow.js";
 
 /**
- * `acf.capabilities-yml.missing` when the scope has no capabilities.yml (or a dangling link) while
+ * `acf.capabilities-yml.missing` when the scope has a dangling capabilities.yml link, or none while
  * its lock has entries, or a sidecar of any of its output roots records a capability that is no
  * longer in `capabilities/`: reading the missing file as empty would uninstall that. A hand-written
  * capability still in place needs no manifest.
@@ -25,7 +25,8 @@ export async function missingManifest(
 ): Promise<Diagnostic | undefined> {
   if (await exists(root.manifestPath)) return undefined;
   const locked = ((await readLockfile(root.lockPath))?.entries.length ?? 0) > 0;
-  if (!locked && !(await recordsGoneCapability(root, cwd))) return undefined;
+  const refused = locked || (await danglingManifest(root.manifestPath));
+  if (!refused && !(await recordsGoneCapability(root, cwd))) return undefined;
   return await missingManifestDiagnostic(root);
 }
 

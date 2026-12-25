@@ -2300,9 +2300,9 @@ remote and local capabilities into the scope's `capabilities/` directory.
 describes what `caplet update` (or an equivalent resolver) should place
 into the scope's `capabilities/` directory.
 
-A missing file (or a dangling symbolic link) is not an empty one. While the
-scope's lock has entries, or a sidecar of its output roots records a
-capability that `capabilities/` no longer holds, a command that reads or
+A missing file is not an empty one. While the scope's lock has entries, or a
+sidecar of its output roots records a capability that `capabilities/` no
+longer holds, and always when the path is a dangling symbolic link, a command that reads or
 reconciles the scope MUST stop with the `error`
 `acf.capabilities-yml.missing` and change nothing in any selected scope. The
 message names the path and both ways out: restore the file, or create an

@@ -79,6 +79,9 @@ for (const fails of [true, false]) {
       await rm(path.join(scope.agentsDir, name), { force: true });
       await symlink(path.join("..", "..", "dotfiles", name), path.join(scope.agentsDir, name));
     }
+    // A dangling manifest is refused until `init` creates the file it points to.
+    expect((await runCaplet(scope, ["init", "--cwd", scope.cwd])).exitCode).toBe(0);
+    const empty = await readText(path.join(dotfiles, "capabilities.yml"));
     const config = path.join(scope.cwd, ".codex", "config.toml");
     await writeText(config, "# mine\n");
     if (fails) await chmod(config, 0o444);
@@ -86,8 +89,7 @@ for (const fails of [true, false]) {
     const args = ["add", alpha, "--yes", "--cwd", scope.cwd, "--scope", "project"];
     expect((await runCaplet(scope, args)).exitCode === 0).toBe(!fails);
     await expectLinks(scope);
-    for (const name of ["capabilities.yml", "capabilities.lock"]) {
-      expect(existsSync(path.join(dotfiles, name))).toBe(!fails);
-    }
+    expect((await readText(path.join(dotfiles, "capabilities.yml"))) === empty).toBe(fails);
+    expect(existsSync(path.join(dotfiles, "capabilities.lock"))).toBe(!fails);
   });
 }

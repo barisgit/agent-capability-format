@@ -15,7 +15,7 @@ import {
   sourceUrlCredentialProblem,
   validateApplicabilityDecl,
 } from "@caplet/core";
-import { entrySourceId } from "./lockfile.js";
+import { entrySourceId, readLockfile } from "./lockfile.js";
 
 /**
  * Reads and validates a scope's `capabilities.yml`. A missing file (or a
@@ -74,23 +74,39 @@ export async function readCapabilitiesYml(
   return { value, diagnostics };
 }
 
+/** Whether the missing `manifestPath` is a dangling link, which proves the scope had a manifest. */
+export async function danglingManifest(manifestPath: string): Promise<boolean> {
+  return (await linkTarget(manifestPath)) !== manifestPath;
+}
+
 /**
  * `acf.capabilities-yml.missing`: the scope has no manifest while something is installed for it,
- * so its absence must not uninstall that. Names both ways out; `caplet init` creates only a
- * project manifest.
+ * or only a dangling link, so its absence must not uninstall or reselect anything. Names both ways
+ * out; `caplet init` creates only a project manifest.
  */
 export async function missingManifestDiagnostic(root: ScopeRoot): Promise<Diagnostic> {
   const { manifestPath, scope } = root;
-  const target = await linkTarget(manifestPath);
-  const link = target === manifestPath ? "" : ` (a dangling link to ${target})`;
   const empty =
     scope === "project"
       ? "run `caplet init` in the project to create an empty one"
       : `write \`{ acf: 1, capabilities: [] }\` to ${manifestPath}`;
+  if (await danglingManifest(manifestPath)) {
+    // Without a lock an empty manifest does not deselect the snapshots an earlier one installed.
+    const unlocked =
+      (await readLockfile(root.lockPath)) === null
+        ? ` The lock is missing too, so also delete what you do not want from ${root.capabilitiesDir}: caplet would treat it as hand-written.`
+        : "";
+    return {
+      severity: "error",
+      code: "acf.capabilities-yml.missing",
+      message: `capabilities.yml at ${manifestPath} is a dangling link to ${await linkTarget(manifestPath)}, so caplet cannot tell what the ${scope} scope selects and changed nothing. Restore that file, or ${empty} and run \`caplet apply\` to uninstall what it selected.${unlocked}`,
+      path: manifestPath,
+    };
+  }
   return {
     severity: "error",
     code: "acf.capabilities-yml.missing",
-    message: `capabilities.yml is missing at ${manifestPath}${link}, but caplet still has capabilities installed for the ${scope} scope, so nothing was changed. Restore the file to keep them, or ${empty} and run \`caplet apply\` to uninstall them.`,
+    message: `capabilities.yml is missing at ${manifestPath}, but caplet still has capabilities installed for the ${scope} scope, so nothing was changed. Restore the file to keep them, or ${empty} and run \`caplet apply\` to uninstall them.`,
     path: manifestPath,
   };
 }

@@ -182,3 +182,35 @@ test("a scope with neither a manifest nor anything installed stays silent", asyn
     expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, diagnostics: [] });
   }
 });
+
+test("a dangling capabilities.yml is refused even without a lock while the snapshots remain", async () => {
+  const scope = await setup();
+  const manifest = path.join(scope.agentsDir, "capabilities.yml");
+  const args = [...project(scope), "--target", "codex"];
+  await writeText(
+    manifest,
+    `acf: 1\ncapabilities:\n  - source: path:${path.join(scope.sourceRoot, "alpha")}\n    exclude: { mcp: [alpha-server] }\n`,
+  );
+  expect((await runCaplet(scope, ["apply", ...args])).exitCode).toBe(0);
+  for (const name of ["capabilities.yml", "capabilities.lock"]) {
+    await rm(path.join(scope.agentsDir, name));
+    await symlink(path.join(scope.dir, "dotfiles", name), path.join(scope.agentsDir, name));
+  }
+  const before = await tree(scope.cwd);
+  for (const command of ["apply", "update", "check"]) {
+    expectRefused(await runCaplet(scope, [command, ...args, "--json"]), manifest);
+  }
+  const human = await runCaplet(scope, ["apply", ...args]);
+  expect(human.stderr).toContain(path.join(scope.agentsDir, "capabilities"));
+  expect(await tree(scope.cwd)).toEqual(before);
+});
+
+test("a dangling capabilities.yml is refused where nothing was installed", async () => {
+  const scope = await setup();
+  const manifest = path.join(scope.agentsDir, "capabilities.yml");
+  await rm(manifest);
+  await symlink(path.join(scope.dir, "dotfiles", "capabilities.yml"), manifest);
+  for (const command of ["apply", "check", "status"]) {
+    expectRefused(await runCaplet(scope, [command, ...project(scope), "--json"]), manifest);
+  }
+});
