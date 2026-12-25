@@ -25,6 +25,7 @@ import {
   type ScopeRoot,
   type TargetAdapter,
   type TargetId,
+  targetIds,
   targetMap,
 } from "@caplet/core";
 import { inspectFileOwnership, resolveDiffPath } from "../apply/apply-diffs.js";
@@ -106,7 +107,7 @@ export async function buildEmitPlan(
     outcomes: new Map(),
     executables: [],
     canonicalDiffs: new Set(),
-    resolvedFacets: new Map(),
+    unplannedReaderFacets: new Map(),
   };
   const resolved = new Map<ScopeRoot, AcfCapability[]>();
   for (const scopeRoot of scopes) {
@@ -138,7 +139,7 @@ export async function buildEmitPlan(
     config,
     cwd,
     desired: desiredDiffs,
-    resolvedFacets: state.resolvedFacets,
+    unplannedReaderFacets: state.unplannedReaderFacets,
     keptOutput: state.keptOutput,
     refusedOutput: state.refusedOutput,
     uneditable,
@@ -280,7 +281,7 @@ type PlanState = ClaudeRetention & {
   /** `<scope>\0<capability>\0<path>` of the canonical skill files already planned. */
   canonicalDiffs: Set<string>;
   /** {@link ScopeFacets} by scope. */
-  resolvedFacets: Map<string, ScopeFacets>;
+  unplannedReaderFacets: Map<string, ScopeFacets>;
   /** What refusals remove of blocked capabilities' earlier output, by install root and name. */
   refusedOutput: Map<string, RefusedOutput>;
 };
@@ -324,17 +325,18 @@ async function planScope(
   context: PlanContext,
   state: PlanState,
 ): Promise<void> {
-  state.resolvedFacets.set(
-    scopeRoot.scope,
-    new Map(
-      capabilities.map((capability) => [capability.manifest.name, capabilityFacetKeys(capability)]),
-    ),
-  );
   state.diagnostics.push(...(await driftDiagnostics(scopeRoot.agentsDir)));
   const readsCanonicalSkills = (targetId: TargetId) =>
     targetMap[targetId]?.discoversCanonicalSkills === true &&
     installRootFor(targetId, scopeRoot, context.config, context.cwd) !== null;
   const canonicalSkillReaders = context.targets.filter(readsCanonicalSkills);
+  state.unplannedReaderFacets.set(
+    scopeRoot.scope,
+    facetsForReaders(
+      capabilities,
+      targetIds.filter((id) => !context.targets.includes(id) && readsCanonicalSkills(id)),
+    ),
+  );
   const applicable = await applicableByTarget(scopeRoot, applicableCapabilities, context);
   const emit = memoizedEmitter(scopeRoot, context, canonicalSkillReaders);
   const scope: ScopePlanning = {
@@ -373,6 +375,24 @@ async function planScope(
       );
     }
   }
+}
+
+/** The facets of `capabilities` that apply to at least one of `readers`, by capability name. */
+function facetsForReaders(
+  capabilities: readonly AcfCapability[],
+  readers: readonly TargetId[],
+): ScopeFacets {
+  const facets = new Map<string, Set<string>>();
+  for (const capability of capabilities) {
+    for (const reader of readers) {
+      const applied = applyApplicability(capability, reader);
+      if (applied === null) continue;
+      const keys = facets.get(capability.manifest.name) ?? new Set<string>();
+      for (const key of capabilityFacetKeys(applied)) keys.add(key);
+      facets.set(capability.manifest.name, keys);
+    }
+  }
+  return facets;
 }
 
 /**

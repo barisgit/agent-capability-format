@@ -43,7 +43,10 @@ import {
   sidecarOwner,
 } from "./workflow.js";
 
-/** The facet keys of each capability planned in one scope, from {@link capabilityFacetKeys}. */
+/**
+ * The facet keys ({@link capabilityFacetKeys}) of each capability of one scope that apply to a
+ * known reader of the shared skills root this run does not plan, configured or not.
+ */
 export type ScopeFacets = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** The plan's scopes, targets and desired diffs the sweep compares the sidecars against. */
@@ -54,7 +57,7 @@ export type SweepInput = {
   cwd: string;
   desired: readonly EmittedDiff[];
   /** {@link ScopeFacets} by scope. */
-  resolvedFacets: ReadonlyMap<string, ScopeFacets>;
+  unplannedReaderFacets: ReadonlyMap<string, ScopeFacets>;
   /** `<install root>\0<capability>` pairs a held capability keeps. */
   keptOutput: ReadonlySet<string>;
   /** What a refusal removes of a blocked capability's earlier output, by the same key. */
@@ -86,8 +89,8 @@ export type SweepResult = {
  * Native roots belong to a selected target whose plan is complete, so any stale region there is
  * removed, including a renamed skill's directory, a file dropped from a kept skill and a renamed
  * MCP server key. The canonical root is shared with targets this run may not have planned, so an
- * entry there is kept while its capability and facet still exist unless this run planned that
- * facet into the canonical root. Regions another capability now owns are released without a
+ * entry there is kept while its capability and facet still apply to a reader of that root this
+ * run did not plan, unless this run planned that facet into the canonical root. Regions another capability now owns are released without a
  * delete, and a partly stale entry forces its path so the remaining regions are re-recorded. An
  * entry whose regions are all still desired, but which no desired diff records with exactly those
  * regions, is superseded and goes the same way, deleting nothing.
@@ -117,7 +120,7 @@ export async function sweepStaleSidecarEntries(input: SweepInput): Promise<Sweep
   };
   const removals = new RefusalRemovals();
   for (const scopeRoot of input.scopes) {
-    const scopeFacets = input.resolvedFacets.get(scopeRoot.scope);
+    const scopeFacets = input.unplannedReaderFacets.get(scopeRoot.scope);
     for (const root of scopeOutputRoots(scopeRoot, input.targets, input.config, input.cwd)) {
       if (result.rootContexts.has(root.installRoot)) continue;
       result.rootContexts.set(root.installRoot, root.context);
@@ -367,7 +370,8 @@ function removeRefusedRegions(
 
 /**
  * Whether the shared canonical root keeps `entry` although this plan does not write it: its
- * capability and facet still exist in the scope and this run did not plan that facet there.
+ * capability and facet still apply to a reader of that root outside this run, and this run did
+ * not plan that facet there.
  */
 function keptInCanonicalRoot(
   entry: ManagedEntry,

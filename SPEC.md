@@ -2935,7 +2935,10 @@ has an ecosystem-shared install root at `~/.agents/skills/` (user scope)
 and `./.agents/skills/` (project scope). Codex, Cursor, OpenCode, and Pi
 discover it; Claude does not. Adapters MUST emit a skill there only when at
 least one selected target discovers that root, so a Claude-only selection
-writes nothing under `.agents/skills/`. A target that discovers the shared
+writes nothing under `.agents/skills/`. A shared copy this run does not write
+is kept only while its capability and skill still apply (§6) to a known target
+that discovers the root and is not part of the run, whether or not the
+configuration selects that target; otherwise it is removed as stale. A target that discovers the shared
 root defaults to shared-only emission to avoid duplicate skill names; a
 target that does not emits to its native skill root.
 
