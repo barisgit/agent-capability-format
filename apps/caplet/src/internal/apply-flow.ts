@@ -2,6 +2,7 @@ import type { Diagnostic, ExecutableComponent } from "@caplet/core";
 import { applyEmitPlan } from "./apply-plan.js";
 import { readVerbose } from "./args.js";
 import {
+  CLAUDE_UNREADABLE,
   type ClaudeReport,
   type ClaudeScopeStatus,
   claudeLines,
@@ -88,7 +89,7 @@ export async function planAndApply(input: PlanAndApplyInput): Promise<boolean> {
     else {
       printDiagnostics(settled.diagnostics, args);
       printCompatibility(out, plan, view.fileCount);
-      reportEmptyPlan(out, plan, false);
+      reportEmptyPlan(out, plan, false, settled.claude);
       out.executables(executables);
       printClaude(out, settled.claude, "applied");
     }
@@ -216,12 +217,18 @@ export function printCompatibility(
 }
 
 /** Prints the status line of a plan with no file to write, after {@link settleEmptyPlan}. */
-export function reportEmptyPlan(out: Reporter, plan: EmitPlan, dryRun: boolean): void {
+export function reportEmptyPlan(
+  out: Reporter,
+  plan: EmitPlan,
+  dryRun: boolean,
+  claude: ClaudeReport | undefined,
+): void {
   const stale = plan.staleEntries.length;
   const entries = `${stale} stale sidecar ${stale === 1 ? "entry" : "entries"}`;
   if (stale > 0 && dryRun) out.pending(`${entries} to clean up`);
   else if (stale > 0) out.done(`Cleaned up ${entries}`);
   else if (plan.diagnostics.some((diagnostic) => diagnostic.severity === "error"))
     out.warn("Nothing else to apply");
+  else if (claude?.unreadable === true) out.warn(CLAUDE_UNREADABLE);
   else out.done("Everything up to date");
 }

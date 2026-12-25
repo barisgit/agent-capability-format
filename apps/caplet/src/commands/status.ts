@@ -5,7 +5,7 @@ import { colors } from "consola/utils";
 import { claudeJson, printClaude } from "../internal/apply-flow.js";
 import { readCwd, readScope, readVerbose } from "../internal/args.js";
 import { previewedDiffs } from "../internal/claude-gates.js";
-import { previewClaude } from "../internal/claude-host-flow.js";
+import { CLAUDE_UNREADABLE, previewClaude } from "../internal/claude-host-flow.js";
 import { runCommandSafely } from "../internal/command.js";
 import { buildEmitPlan } from "../internal/emit-plan.js";
 import { printJson, readJson } from "../internal/json.js";
@@ -69,18 +69,24 @@ export const statusCommand = defineCommand({
         printScope(out, scopeRoot, inventories.get(scopeRoot.scope), reach, footprint);
       });
       printClaude(out, claude, "planned");
-      printPending(out, view.fileCount, code);
+      printPending(out, view.fileCount, code, claude?.unreadable === true);
     });
   },
 });
 
 /** The closing line: the pending change count with how to apply it, or that nothing is pending. */
-function printPending(out: Reporter, pending: number, code: number): void {
+function printPending(
+  out: Reporter,
+  pending: number,
+  code: number,
+  claudeUnreadable: boolean,
+): void {
   if (pending === 0) {
     // The diagnostics above explain a non-zero exit; claiming success here would contradict it.
     if (code === 0) {
       out.log("");
-      out.done("Everything up to date");
+      if (claudeUnreadable) out.warn(CLAUDE_UNREADABLE);
+      else out.done("Everything up to date");
     }
     return;
   }

@@ -246,7 +246,7 @@ async function settleAndReport(
   }
   printDiagnostics(settled.diagnostics, args);
   printCompatibility(out, plan, run.view.fileCount);
-  reportEmptyPlan(out, plan, dryRun);
+  reportEmptyPlan(out, plan, dryRun, settled.claude);
   out.executables(run.executables);
   printClaude(out, settled.claude, dryRun ? "planned" : "applied");
   printReach(run, run.reach);

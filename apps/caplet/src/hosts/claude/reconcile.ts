@@ -104,6 +104,8 @@ export type ClaudeHostReport = {
   diagnostics: Diagnostic[];
   /** The CLI did not start, so the report assumes a host instead of describing one. */
   cliMissing?: true;
+  /** Claude answered in a form caplet cannot read, so what it still needs is unknown. */
+  unreadable?: true;
 };
 
 /** A host state read; a failure names the list command that failed. */
@@ -487,9 +489,13 @@ async function notRun(
   const { failure } = read;
   const settings = await host.readSettings();
   const scopeDiagnostics: Diagnostic[] = [];
-  const plans = desired.map((scope) =>
-    planClaudeScope(scope, assumedState(scope, host.projectDir, settings)),
-  );
+  // Commands planned against an assumed host are the user's to run without a CLI. When Claude
+  // answers but cannot be read they are a guess, so none is reported.
+  const unreadable = failure.kind === "unreadable";
+  const plans = desired.map((scope) => {
+    const plan = planClaudeScope(scope, assumedState(scope, host.projectDir, settings));
+    return unreadable ? { ...plan, steps: [] } : plan;
+  });
   const scopes = plans.map((plan) =>
     scopeReport(
       plan,
@@ -509,6 +515,7 @@ async function notRun(
     scopes,
     diagnostics: [...diagnostics, ...scopeDiagnostics],
     ...(failure.kind === "unavailable" ? { cliMissing: true } : {}),
+    ...(unreadable ? { unreadable } : {}),
   };
 }
 

@@ -46,7 +46,13 @@ export type ClaudeReport = {
   renames?: ClaudeRename[] | undefined;
   /** {@link ClaudeHostReport.cliMissing} */
   cliMissing?: true;
+  /** {@link ClaudeHostReport.unreadable} */
+  unreadable?: true;
 };
+
+/** The closing line of a run with nothing to write whose report is `unreadable`. */
+export const CLAUDE_UNREADABLE =
+  "Files are up to date, but Claude's plugin state could not be read (see the warning)";
 
 /**
  * Registers, updates and uninstalls the plugins of `roots` with the `claude` CLI

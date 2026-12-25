@@ -16,7 +16,12 @@ import { type ArgsDef, defineCommand } from "citty";
 import { claudeJson, printClaude } from "../internal/apply-flow.js";
 import { readCwd, readScope } from "../internal/args.js";
 import { previewedDiffs } from "../internal/claude-gates.js";
-import { type ClaudeReport, pendingCommands, previewClaude } from "../internal/claude-host-flow.js";
+import {
+  CLAUDE_UNREADABLE,
+  type ClaudeReport,
+  pendingCommands,
+  previewClaude,
+} from "../internal/claude-host-flow.js";
 import { runCommandSafely } from "../internal/command.js";
 import { buildEmitPlan } from "../internal/emit-plan.js";
 import { printJson, readJson } from "../internal/json.js";
@@ -67,7 +72,7 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
       });
     } else {
       printDiagnostics(reported, args);
-      if (code === 0 && result === "manual-cleanup") out.warn(message);
+      if (code === 0 && result !== "clean") out.warn(message);
       else if (code === 0) out.done(message);
       else out.failure(message);
     }
@@ -123,15 +128,16 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
     (diagnostic) =>
       diagnostic.code === "acf.apply.drift" || diagnostic.code === "acf.migration.drifted",
   );
-  finish(
-    0,
-    residue ? "manual-cleanup" : "clean",
-    0,
-    residue
-      ? "No pending output changes; manual cleanup remains (see drift warnings)"
-      : "Validation passed",
-    claude,
-  );
+  const [result, message] =
+    claude?.unreadable === true
+      ? ["host-unreadable", CLAUDE_UNREADABLE]
+      : residue
+        ? [
+            "manual-cleanup",
+            "No pending output changes; manual cleanup remains (see drift warnings)",
+          ]
+        : ["clean", "Validation passed"];
+  finish(0, result, 0, message, claude);
   if (!json) {
     out.details([
       ["Capabilities", capabilityCount],

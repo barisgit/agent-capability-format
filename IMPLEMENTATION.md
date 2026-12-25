@@ -3033,7 +3033,10 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   artifacts left for manual cleanup keep exit 0 but report `manual-cleanup`
   instead of `clean` in JSON and a warning summary in human output. The `claude`
   CLI is started only when the plan has a Claude plugin root; when it is
-  missing, only the files are judged.
+  missing, only the files are judged. When its answer cannot be parsed, the
+  report is `unreadable` and lists no command, and `check` exits 0 with
+  `host-unreadable` unless files are pending; `status` and `apply` close with
+  the same line.
 - `caplet doctor` — checks git availability, `.agents/` readability, the
   target registry, and lockfiles; each check reports pass/warn/fail.
 - `caplet completion <bash|zsh|fish>` — print shell completions, or an envelope
