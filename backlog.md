@@ -288,6 +288,10 @@ Open work found while finishing `plugin-interop-foundation`. Each entry: path, s
 - **Held Claude plugin loses its generated files.** When the `--keep-data` uninstall of a retired plugin is held (`acf.claude.uninstall-held`), the sweep still deletes its generated files under `.acf/marketplace/plugins/<capability>/` and its `marketplace.json` while Claude keeps the plugin installed (`apps/caplet/src/internal/stale-sweep.ts`, `claude-retention.ts`). Predates fail-closed refusals, which now reach it too for a plugin a refusal blocks.
 - **Compatibility line overstates a component refusal.** The compatibility report (`packages/core/src/emit/outcomes.ts`) says `blocked: capability <name> is not installed for <target>` for the rest of a blocked capability, although that rest stays installed as before and only the refused component was removed.
 - **Removing the last owned block leaves an empty file.** Removing caplet's last marker block from `CLAUDE.md`, by deselection (as on main) or by a refusal, leaves a zero-byte file instead of deleting a file caplet created (`apps/caplet/src/internal/workflow.ts` `plannedRemoval`, `removeOwnedRegionsFromText`).
+- **A user skill excluded for a project's host stays visible to it, silently.** With home defaults `[cursor]`, project defaults `[codex]` and a user skill `except: [codex]`, the shared `~/.agents/skills` copy serves Cursor and Codex discovers it too. `apply` and `check` in the project say nothing (`facetsForReaders` and `planScope` in `apps/caplet/src/internal/emit-plan.ts`). Warn that the shared copy cannot honor the exclusion.
+- **`config.toml` with a literal U+FFFD is refused.** `packages/adapters/src/common/toml.ts` cannot tell the character from invalid UTF-8 because it reads decoded text; Codex accepts it. Check the bytes instead.
+- **Repeated TOML keys outside caplet's tables pass.** `model` set twice makes Codex reject `config.toml`, while `apply` and `check` exit 0 (`packages/adapters/src/common/toml.ts` checks syntax only).
+- **`caplet list` succeeds on a dangling `capabilities.yml` link** that `apply` and `check` refuse (`apps/caplet/src/commands/list.ts`).
 
 ### Output and messages
 

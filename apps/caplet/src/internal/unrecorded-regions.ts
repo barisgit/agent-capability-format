@@ -33,7 +33,7 @@ import {
 } from "../apply/sidecar.js";
 import { validationError } from "./args.js";
 import { buildEmitPlan } from "./emit-plan.js";
-import { readTextIfExists } from "./fs.js";
+import { nullOn, readTextIfExists } from "./fs.js";
 import { displayPath } from "./plan-view.js";
 import { scopeOutputRoots } from "./workflow.js";
 
@@ -151,7 +151,8 @@ async function unrecordedRegions(
   ];
   for (const [file, ownsOf] of files) {
     if (file === undefined) continue;
-    const text = await readTextIfExists(file);
+    // A directory in the file's place holds no region of caplet's.
+    const text = await nullOn(readTextIfExists(file), "EISDIR");
     if (text === null || text.trim() === "") continue;
     const relative = relativeSidecarPath(installRoot, file);
     const recorded = new Set(

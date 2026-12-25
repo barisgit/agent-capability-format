@@ -74,7 +74,8 @@ async function directoryExists(filePath: string): Promise<boolean> {
 }
 
 /** `read`'s value, or `null` when it fails with one of `codes`. */
-async function nullOn<T>(read: Promise<T>, ...codes: string[]): Promise<T | null> {
+/** What `read` resolves to, or `null` when it fails with one of `codes`. */
+export async function nullOn<T>(read: Promise<T>, ...codes: string[]): Promise<T | null> {
   try {
     return await read;
   } catch (error) {

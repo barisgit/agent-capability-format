@@ -191,3 +191,11 @@ test("remove ignores a regular file where a target's directory would be", async 
   expect(removed.stderr).toBe("");
   expect(removed.exitCode).toBe(0);
 });
+
+test("remove ignores a directory where a target's config file would be", async () => {
+  const { scope, run } = await installed("cursor", "cursor");
+  await writeText(path.join(scope.cwd, ".codex/config.toml/note"), "not a config file\n");
+  const removed = await run("remove", "alpha-cap");
+  expect(removed.stderr).toBe("");
+  expect(removed.exitCode).toBe(0);
+});
