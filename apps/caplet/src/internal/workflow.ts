@@ -28,8 +28,8 @@ import {
   diskDriftFs,
   hashOwnedRegions,
   type ManagedEntry,
+  ownsRegions,
   readSidecar,
-  removeOwnedRegionsFromText,
   type SidecarOwner,
   sidecarPath,
 } from "../apply/sidecar.js";
@@ -273,7 +273,7 @@ export function fileDiffChanged(diff: FileDiff): boolean {
 
 /**
  * Plans removing `owns`, regions of sidecar `entry` under `installRoot`, with the plan-time disk
- * content as its precondition. When the user edited those regions since caplet wrote them, the
+ * content as its precondition. The caller has checked that caplet can edit the file. When the user edited those regions since caplet wrote them, the
  * removal is not planned and `kept` carries the `acf.apply.drift` warning instead; retiring loose
  * Claude output for a capability that became a plugin (a `registered` gate) is still planned,
  * flagged `drifted`, for the migration to release.
@@ -298,7 +298,7 @@ export function plannedRemoval(input: {
     capabilityName: entry.capability,
     carrier: entry.carrier ?? "loose",
     diff,
-    drifted: removalChanges(before, owns) && ownedRegionsDrifted(before, entry),
+    drifted: ownedContentLeft(before, owns) && hashOwnedRegions(before, entry.owns) !== entry.hash,
   };
   if (removal.drifted && claudeGate(removal, input.claudeRoots)?.kind !== "registered") {
     return { kept: keptDriftedDiagnostic(removal) };
@@ -307,29 +307,13 @@ export function plannedRemoval(input: {
 }
 
 /**
- * Whether removing `owns` from `current` changes the file: false when the file or every owned
- * region is already gone, so there is nothing of the user's to keep.
+ * Whether anything of the regions `owns` is left in `current`: false when the file or the content
+ * of every region is already gone, so there is nothing of the user's to keep.
  */
-function removalChanges(current: FileDiff["before"], owns: readonly AcfOwnership[]): boolean {
+function ownedContentLeft(current: FileDiff["before"], owns: readonly AcfOwnership[]): boolean {
   if (current === null) return false;
-  if (owns.some((own) => own.kind === "file")) return true;
-  if (typeof current !== "string") return true;
-  try {
-    return removeOwnedRegionsFromText(current, owns) !== current;
-  } catch {
-    // The file no longer parses as the structure the owned regions point into.
-    return true;
-  }
-}
-
-/** Whether the regions `entry` owns in `current` no longer hash to what the sidecar recorded. */
-function ownedRegionsDrifted(current: FileDiff["before"], entry: ManagedEntry): boolean {
-  try {
-    return hashOwnedRegions(current, entry.owns) !== entry.hash;
-  } catch {
-    // The file no longer parses as the structure the owned regions point into.
-    return true;
-  }
+  if (!ownsRegions(owns)) return true;
+  return hashOwnedRegions(current, owns) !== hashOwnedRegions(null, owns);
 }
 
 /** The `acf.apply.drift` warning for a removal the plan keeps because the user edited it. */

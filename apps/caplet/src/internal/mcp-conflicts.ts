@@ -3,6 +3,7 @@ import {
   mcpPathFor,
   mcpServerPointer,
   readJsonObject,
+  regionEditProblem,
 } from "@caplet/adapters/common";
 import {
   type AcfCapability,
@@ -57,7 +58,10 @@ export async function withholdConflictingMcpServers(
     }
   }
   if (declaredBy.size === 0) return { capabilities: [...capabilities], diagnostics: [] };
-  const userDefined = target === "codex" ? () => false : await userDefinedServers(file, context);
+  const userDefined =
+    target === "codex"
+      ? () => false
+      : await userDefinedServers(file, [...declaredBy.keys()], context);
   const diagnostics: Diagnostic[] = [];
   const kept = capabilities.map((capability) => {
     const mcp = capability.mcp;
@@ -81,19 +85,22 @@ export async function withholdConflictingMcpServers(
 }
 
 /**
- * Whether the JSON MCP file defines a server no sidecar entry of the install root owns. A file
- * that does not parse defines nothing here; the adapter reports it when it merges.
+ * Whether the JSON MCP file defines one of the servers `names` without a sidecar entry of the
+ * install root owning it. A file caplet cannot edit defines nothing here; the adapter reports it.
  */
 async function userDefinedServers(
   file: string,
+  names: readonly string[],
   context: McpConflictContext,
 ): Promise<(name: string) => boolean> {
-  let config: Record<string, unknown>;
-  try {
-    config = readJsonObject(await context.fs.readText(file));
-  } catch {
-    return () => false;
-  }
+  const text = await context.fs.readText(file);
+  const pointers = names.map((name) => mcpServerPointer(context.target, name));
+  const problem = regionEditProblem(
+    text,
+    pointers.map((pointer) => ({ kind: "json-pointer", pointer })),
+  );
+  if (problem !== null) return () => false;
+  const config = readJsonObject(text);
   const relative = relativeSidecarPath(context.installRoot, file);
   const owns = (await readSidecar(sidecarPath(context.installRoot))).managed
     .filter((entry) => entry.path === relative)

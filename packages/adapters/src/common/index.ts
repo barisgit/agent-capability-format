@@ -11,3 +11,4 @@ export * from "./skills.js";
 export * from "./support-report.js";
 export * from "./target.js";
 export * from "./text.js";
+export * from "./uneditable.js";

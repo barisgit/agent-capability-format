@@ -483,7 +483,12 @@ servers), `.codex/config.toml`, `.cursor/mcp.json`, `opencode.json`, and
 `.pi/mcp.json` (user-scope paths in SPEC.md §22.5). Cross-capability server
 names follow the facet-collision rules above. A conflicting server in shared
 native configuration is withheld with `acf.mcp.config-conflict`; user-defined
-entries are never overwritten. ACF declares servers; MCP itself owns runtime
+entries are never overwritten, and tables Codex or you add inside caplet's
+`config.toml` block are kept. A JSON config caplet cannot edit safely
+(comments, trailing commas, a repeated or non-object key) or a `CLAUDE.md`
+with an unpaired `acf:` marker is left as it is with `acf.apply.uneditable`,
+which names the place to fix; other files still apply and the command exits 2.
+ACF declares servers; MCP itself owns runtime
 protocol semantics.
 
 ## Runtime taxonomy boundary

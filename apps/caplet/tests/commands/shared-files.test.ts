@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import path from "node:path";
 import { cleanup, makeScope, readText, runCaplet, type TestScope, writeText } from "../helpers";
 
+const CODE = "acf.apply.uneditable";
 const user = '\n# mine\n[mcp_servers.mine]\ncommand = "m"\n\n[features]\nweb = true\n';
 
 let scope: TestScope;
@@ -27,6 +28,28 @@ async function setSources(...names: string[]): Promise<void> {
     path.join(scope.agentsDir, "capabilities.yml"),
     `acf: 1\ncapabilities:${names.length === 0 ? " []" : `\n${sources.join("")}`}\n`,
   );
+}
+
+/** The capabilities the sidecar of `dir` records regions of `file` for. */
+async function recorded(dir: string, file: string): Promise<string[]> {
+  const sidecar = JSON.parse(await readText(path.join(scope.cwd, dir, ".acf-managed.json")));
+  return sidecar.managed
+    .filter((entry: { path: string }) => entry.path === file)
+    .map((entry: { capability: string }) => entry.capability)
+    .sort();
+}
+
+/** Runs `command`, expecting exit 2 without a crash and one report of `file`. */
+async function expectUneditable(file: string, reason: string, command: string, ...args: string[]) {
+  const result = await run(command, ...args, "--json");
+  expect(result.stderr).toBe("");
+  const diagnostics = (
+    JSON.parse(result.stdout).diagnostics as { code: string; path: string; message: string }[]
+  ).filter((item) => item.code === CODE);
+  expect(diagnostics.map((item) => item.path)).toEqual([file]);
+  expect(diagnostics[0]?.message).toContain(file);
+  expect(diagnostics[0]?.message).toContain(reason);
+  expect(result.exitCode).toBe(2);
 }
 
 test("Codex tables inside a caplet block survive update, unchanged apply, sweep and remove", async () => {
@@ -106,4 +129,95 @@ test("a lost Codex end marker is restored and a user table in a caplet block sti
   expect(result.exitCode).toBe(2);
   expect(result.stderr).toContain("already defines MCP server beta-server (user-defined)");
   expect(await readText(config)).toBe(clash);
+});
+
+test("an unpaired CLAUDE.md marker freezes the file until it is restored", async () => {
+  const file = path.join(scope.cwd, ".claude", "CLAUDE.md");
+  const agent = path.join(scope.cwd, ".claude", "agents", "beta-helper.md");
+  await setTargets("claude");
+  await setSources("alpha");
+  expect((await run("apply")).exitCode).toBe(0);
+  const written = await readText(file);
+  const end = "<!-- acf:end alpha-cap.always -->\n";
+  const broken = `${written.replace(end, "")}\nmy notes\n`;
+  await writeText(file, broken);
+  await setSources("alpha", "beta");
+  const reason = `line 1, \`<!-- acf:begin alpha-cap.always -->\`, has no matching end marker; restore the line \`${end.trim()}\``;
+
+  for (let round = 0; round < 3; round += 1) {
+    await expectUneditable(file, reason, "apply");
+    expect(await readText(file)).toBe(broken);
+    // The rest of the plan applied.
+    expect(await Bun.file(agent).exists()).toBe(true);
+  }
+  for (const command of ["status", "check", "update"]) {
+    await expectUneditable(file, reason, command);
+  }
+  await expectUneditable(file, reason, "remove", "alpha-cap");
+  await expectUneditable(file, reason, "apply");
+  expect(await readText(file)).toBe(broken);
+  expect(await recorded(".claude", "CLAUDE.md")).toEqual(["alpha-cap"]);
+
+  await writeText(file, broken.replace("Alpha guidance\n", `Alpha guidance\n${end}`));
+  expect((await run("apply")).exitCode).toBe(0);
+  const repaired = await readText(file);
+  expect(repaired).toContain("my notes\n");
+  expect(repaired).not.toContain("Alpha guidance");
+  expect(repaired).toContain("Beta guidance");
+});
+
+for (const [name, text, reason] of [
+  ["a comment", '{\n  // mine\n  "mcp": {}\n}\n', "not valid JSON at line 2, column 3 (comments"],
+  ["a string at mcp", '{ "mcp": "see other file" }\n', 'the value of "mcp" is not an object'],
+  ["a repeated mcp key", '{ "mcp": {}, "mcp": {} }\n', 'the key "mcp" appears twice'],
+  ["an array root", "[]\n", "its root is not an object"],
+] as const) {
+  test(`opencode.json with ${name} is left alone while other hosts continue`, async () => {
+    const file = path.join(scope.cwd, "opencode.json");
+    const cursor = path.join(scope.cwd, ".cursor", "mcp.json");
+    await setTargets("opencode", "cursor");
+    await setSources("alpha");
+    expect((await run("apply")).exitCode).toBe(0);
+    await writeText(file, text);
+
+    // add installs the source everywhere else and keeps it.
+    const beta = `path:${path.join(scope.sourceRoot, "beta")}`;
+    await expectUneditable(file, reason, "add", beta);
+    expect(await readText(cursor)).toContain("beta-server");
+    expect(await readText(path.join(scope.agentsDir, "capabilities.yml"))).toContain("beta");
+    expect(await recorded(".cursor", "mcp.json")).toEqual(["alpha-cap", "beta-cap"]);
+
+    for (const command of ["status", "check", "update", "apply"]) {
+      await expectUneditable(file, reason, command);
+    }
+    expect((await run("apply")).stdout).not.toContain("up to date");
+    const show = await run("show", "alpha-cap");
+    expect(show.exitCode).toBe(0);
+    expect(show.stderr).toBe("");
+    await expectUneditable(file, reason, "remove", "alpha-cap");
+    expect(await readText(cursor)).not.toContain("alpha-server");
+    expect(await readText(file)).toBe(text);
+    expect(await recorded(".opencode", "../opencode.json")).toEqual(["alpha-cap"]);
+
+    await writeText(file, '{ "mcp": {} }\n');
+    expect((await run("apply", "--yes")).exitCode).toBe(0);
+    const repaired = JSON.parse(await readText(file));
+    expect(Object.keys(repaired.mcp)).toEqual(["beta-server"]);
+    expect(await recorded(".opencode", "../opencode.json")).toEqual(["beta-cap"]);
+  });
+}
+
+test("a repeated key of one capability's server keeps every capability off the file", async () => {
+  const file = path.join(scope.cwd, ".cursor", "mcp.json");
+  await setTargets("cursor");
+  await setSources("alpha");
+  expect((await run("apply")).exitCode).toBe(0);
+  const text = '{ "mcpServers": { "alpha-server": {}, "alpha-server": {} } }\n';
+  await writeText(file, text);
+  await setSources("alpha", "beta");
+
+  await expectUneditable(file, 'the key "alpha-server" appears twice', "apply");
+
+  expect(await readText(file)).toBe(text);
+  expect(await recorded(".cursor", "mcp.json")).toEqual(["alpha-cap"]);
 });

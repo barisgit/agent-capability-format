@@ -5,6 +5,7 @@
 // Registers every target's adapter in `targetMap`, where planning looks writers up.
 import "@caplet/adapters";
 import path from "node:path";
+import { UNEDITABLE_FILE_CODE } from "@caplet/adapters/common";
 import {
   type AcfCapability,
   applyApplicability,
@@ -26,9 +27,16 @@ import {
   type TargetId,
   targetMap,
 } from "@caplet/core";
-import { inspectFileOwnership } from "../apply/apply-diffs.js";
+import { inspectFileOwnership, resolveDiffPath } from "../apply/apply-diffs.js";
 import { isInsideOrEqual } from "../apply/containment.js";
-import { detectDrift, diskDriftFs, readSidecar, sidecarPath } from "../apply/sidecar.js";
+import {
+  detectDrift,
+  diskDriftFs,
+  ownsRegions,
+  readSidecar,
+  sidecarPath,
+  uneditableManagedFiles,
+} from "../apply/sidecar.js";
 import { readCwd, readScope } from "./args.js";
 import { gateClaudeChanges } from "./claude-gates.js";
 import { planClaudeMarketplaces } from "./claude-marketplace.js";
@@ -109,7 +117,8 @@ export async function buildEmitPlan(
     await planScope(scopeRoot, capabilities, applicable, context, state);
   }
 
-  const { diagnostics, desiredDiffs, plugins, blocked } = state;
+  const { plugins, blocked } = state;
+  const { diagnostics, desiredDiffs, uneditable } = withoutUneditableFiles(state);
   const claude = await planClaudeMarketplaces({
     roots: targets.includes("claude")
       ? scopes.flatMap((scopeRoot) => {
@@ -132,6 +141,7 @@ export async function buildEmitPlan(
     resolvedFacets: state.resolvedFacets,
     keptOutput: state.keptOutput,
     refusedOutput: state.refusedOutput,
+    uneditable,
     claudeRoots: claude.roots,
   });
   diagnostics.push(...sweep.diagnostics);
@@ -165,6 +175,32 @@ export async function buildEmitPlan(
     outcomes: [...state.outcomes.values()],
     executables: state.executables,
   };
+}
+
+/**
+ * What planning collected without any change to a file caplet cannot edit safely: one capability's
+ * writer may see nothing wrong where another's regions are the problem. Each such file is reported
+ * once, however many writers and drift checks met it.
+ */
+function withoutUneditableFiles(state: PlanState): {
+  diagnostics: Diagnostic[];
+  desiredDiffs: EmittedDiff[];
+  /** Absolute paths of the files. */
+  uneditable: ReadonlySet<string>;
+} {
+  const uneditable = new Set<string>();
+  const diagnostics = state.diagnostics.filter((diagnostic) => {
+    if (diagnostic.code !== UNEDITABLE_FILE_CODE || diagnostic.path === undefined) return true;
+    const file = path.resolve(diagnostic.path);
+    if (uneditable.has(file)) return false;
+    uneditable.add(file);
+    return true;
+  });
+  const desiredDiffs = state.desiredDiffs.filter(
+    ({ diff, installRoot }) =>
+      !ownsRegions(diff.owns) || !uneditable.has(resolveDiffPath(installRoot, diff.path)),
+  );
+  return { diagnostics, desiredDiffs, uneditable };
 }
 
 /** Marks conflicts and keeps identical unowned files in the plan so apply records adoption. */
@@ -323,7 +359,7 @@ async function planScope(
       });
       continue;
     }
-    state.diagnostics.push(...(await driftDiagnostics(target.installRoot)));
+    state.diagnostics.push(...(await driftDiagnostics(target.installRoot, targetId)));
     state.diagnostics.push(...target.diagnostics);
     const emitted = new Map(
       target.capabilities.map((capability) => [capability.manifest.name, capability]),
@@ -586,8 +622,16 @@ async function emitCapability(
   return { validation, result: await adapter.emit(input, fs) };
 }
 
-/** `acf.emit.drift` notes for the managed regions under `installRoot` changed since apply. */
-async function driftDiagnostics(installRoot: string): Promise<Diagnostic[]> {
+/**
+ * `acf.emit.drift` notes for the managed regions under `installRoot` changed since apply, and
+ * `acf.apply.uneditable` for the managed files whose regions cannot be read.
+ */
+async function driftDiagnostics(installRoot: string, targetId?: TargetId): Promise<Diagnostic[]> {
   const sidecar = await readSidecar(sidecarPath(installRoot));
-  return detectDrift(sidecar, diskDriftFs(installRoot));
+  const uneditable = uneditableManagedFiles(sidecar, installRoot, targetId);
+  const managed = sidecar.managed.filter((entry) => !uneditable.has(entry.path));
+  return [
+    ...uneditable.values(),
+    ...detectDrift({ ...sidecar, managed }, diskDriftFs(installRoot)),
+  ];
 }

@@ -103,6 +103,7 @@ export const ACF_DIAGNOSTIC_CODES = [
   "acf.emit.managed-notice-destination-collision",
   "acf.apply.drift",
   "acf.apply.unowned",
+  "acf.apply.uneditable",
   "acf.apply.outside-root",
   "acf.remove.snapshot-kept",
   "acf.claude.legacy-carrier",

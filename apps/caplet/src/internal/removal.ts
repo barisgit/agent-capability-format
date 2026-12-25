@@ -12,7 +12,7 @@ import type {
   TargetId,
 } from "@caplet/core";
 import type { OutputBoundary } from "../apply/containment.js";
-import { readSidecar, sidecarPath } from "../apply/sidecar.js";
+import { readSidecar, sidecarPath, uneditableManagedFiles } from "../apply/sidecar.js";
 import { gateClaudeChanges } from "./claude-gates.js";
 import { planClaudeMarketplaces, sidecarPlugins } from "./claude-marketplace.js";
 import { diskReadOnlyFs } from "./fs.js";
@@ -61,7 +61,8 @@ export function removalRoots(input: {
 /**
  * Plans removing every sidecar entry of `names` under `roots`. Each removal carries its plan-time
  * content as the apply precondition; one the user edited is kept and reported as `acf.apply.drift`
- * (`plannedRemoval`). A Claude root's marketplace keeps listing every other plugin at the version
+ * (`plannedRemoval`), and regions of a file caplet cannot edit stay recorded with
+ * `acf.apply.uneditable`. A Claude root's marketplace keeps listing every other plugin at the version
  * installed on disk, so the host step uninstalls only the removed plugins, retires the marketplace
  * when none is left, and the plugin files go only after Claude confirms the uninstall.
  */
@@ -89,8 +90,21 @@ export async function planRemoval(input: {
   const rootContexts = new Map<string, RootContext>();
   for (const root of input.roots) {
     rootContexts.set(root.installRoot, root.context);
-    for (const entry of sidecars.get(root.installRoot)?.managed ?? []) {
+    const sidecar = sidecars.get(root.installRoot);
+    if (sidecar === undefined) continue;
+    const { destination, targetId } = root.context;
+    const uneditable = uneditableManagedFiles(
+      sidecar,
+      root.installRoot,
+      destination === "native" ? targetId : undefined,
+    );
+    for (const entry of sidecar.managed) {
       if (!removing.has(entry.capability)) continue;
+      const problem = uneditable.get(entry.path);
+      if (problem !== undefined) {
+        if (!diagnostics.includes(problem)) diagnostics.push(problem);
+        continue;
+      }
       const planned = plannedRemoval({
         entry,
         owns: entry.owns,

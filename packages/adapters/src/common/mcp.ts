@@ -40,6 +40,7 @@ import {
   reportForeignExtras,
 } from "./support-report.js";
 import { renderTomlTable, tomlDefinesTable } from "./toml.js";
+import { regionEditProblem, uneditableFile } from "./uneditable.js";
 
 // Built from parts so the source holds no `${...}` string literal (biome noTemplateCurlyInString).
 const PLACEHOLDER_OPEN = "$";
@@ -212,9 +213,7 @@ export async function emitMcp(
       report.diagnostics.push(unwritableServer(input, target, server));
     return [];
   }
-  const before = await fs.readText(file);
-  let after = before ?? "";
-  const owns: AcfOwnership[] = [];
+  const entries: { name: string; entry: Record<string, unknown> }[] = [];
   let usesDataDir = false;
   for (const server of [...mcp.servers].sort((a, b) => a.name.localeCompare(b.name))) {
     const rendered = renderNativeMcpServer(capability, server, target, values);
@@ -222,38 +221,53 @@ export async function emitMcp(
     report.outcomes.push(...rendered.outcomes);
     if (rendered.entry === null) continue;
     usesDataDir ||= rendered.usesDataDir;
-    if (target === "codex") {
-      const name = `mcp_servers.${server.name}`;
+    entries.push({ name: server.name, entry: rendered.entry });
+  }
+  if (entries.length === 0) return [];
+  const keep = path.join(values.dataDir, ".keep");
+  const keepBefore = usesDataDir ? await fs.readText(keep) : null;
+  const keepDiff = makeFileDiff(keep, keepBefore, "", [{ kind: "file" }]);
+  const before = await fs.readText(file);
+  const problem = regionEditProblem(
+    before,
+    entries.map(({ name }) => serverOwnership(target, name)),
+  );
+  if (problem !== null) {
+    report.diagnostics.push(uneditableFile(file, problem, target));
+    // The servers written earlier stay, and so does the data directory they use.
+    return keepBefore === null ? [] : [keepDiff];
+  }
+  let after = before ?? "";
+  const owns: AcfOwnership[] = [];
+  for (const { name, entry } of entries) {
+    const own = serverOwnership(target, name);
+    if (own.kind === "marker") {
       // A second [mcp_servers.<name>] table, or one inside an inline mcp_servers value, makes
       // config.toml invalid; the user's own definition wins and the server is not written.
-      if (tomlDefinesTable(removeMarkedBlock(after, name), ["mcp_servers", server.name])) {
+      if (tomlDefinesTable(removeMarkedBlock(after, own.name), ["mcp_servers", name])) {
         report.diagnostics.push(
-          mcpConfigConflict({
-            file,
-            server: server.name,
-            target,
-            capability,
-            owners: "user-defined",
-          }),
+          mcpConfigConflict({ file, server: name, target, capability, owners: "user-defined" }),
         );
         continue;
       }
-      const table = renderTomlTable(["mcp_servers", server.name], rendered.entry);
-      after = replaceMarkedBlock(after, name, table);
-      owns.push({ kind: "marker", name });
-    } else {
-      const pointer = mcpServerPointer(target, server.name);
-      after = mergeJson(after, pointer, rendered.entry);
-      owns.push({ kind: "json-pointer", pointer });
-    }
+      after = replaceMarkedBlock(after, own.name, renderTomlTable(["mcp_servers", name], entry));
+    } else after = mergeJson(after, own.pointer, entry);
+    owns.push(own);
   }
   if (owns.length === 0) return [];
   const diffs = [makeFileDiff(file, before, after, owns)];
-  if (usesDataDir) {
-    const keep = path.join(values.dataDir, ".keep");
-    diffs.push(makeFileDiff(keep, await fs.readText(keep), "", [{ kind: "file" }]));
-  }
+  if (usesDataDir) diffs.push(keepDiff);
   return diffs;
+}
+
+/** The region of the target's MCP file that holds server `name`. */
+function serverOwnership(
+  target: TargetId,
+  name: string,
+): Extract<AcfOwnership, { kind: "marker" | "json-pointer" }> {
+  return target === "codex"
+    ? { kind: "marker", name: `mcp_servers.${name}` }
+    : { kind: "json-pointer", pointer: mcpServerPointer(target, name) };
 }
 
 /**

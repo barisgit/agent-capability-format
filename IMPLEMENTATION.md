@@ -939,11 +939,19 @@ adapter that needs them:
 - `mergeJson(text, pointer, value)` sets one JSON pointer and keeps the rest
   of the text byte for byte; `readJsonObject` and `jsonPointerEscape` go with
   it.
-- `replaceMarkedBlock`, `removeMarkedBlock`, `extractMarkedBlock`, and
-  `markerSyntaxOf` edit one `acf:begin`/`acf:end` region of a text file
-  (HTML comment markers by default, `#` markers in TOML). A marker counts
-  only as a whole line, so `mcp_servers.foo` never matches the markers of
-  `mcp_servers.foobar`.
+- `replaceMarkedBlock`, `removeMarkedBlock`, and `extractMarkedBlock` edit
+  one `acf:begin`/`acf:end` region of a text file. A marker counts only as a
+  whole line, so `mcp_servers.foo` never matches the markers of
+  `mcp_servers.foobar`. A region named `mcp_servers.<server>` is one of Codex
+  `config.toml` with `#` markers (`src/common/toml-region.ts`, internal): only
+  the server's own tables are its content, other tables and comments in it are
+  kept, and a missing end marker is recovered from the table structure. Any
+  other region has HTML comment markers and is caplet's from marker to marker;
+  these functions throw when one of its markers is unpaired.
+- `regionEditProblem(text, owns)` says why caplet cannot edit those regions of
+  a shared file (`jsonEditProblem`, `markerProblem`), or null. Writers call it
+  before reading or changing a region and report `uneditableFile` instead of a
+  diff.
 - `makeFileDiff(path, before, after, owns, modes?)` builds a `FileDiff`.
 
 ```ts
@@ -1008,6 +1016,11 @@ the next apply, except one whose owned content no longer hashes to the
 recorded `hash`: the user edited it, so the plan keeps the file and the
 entry and reports `acf.apply.drift` until the content is deleted or
 restored (retired loose Claude output is released instead, §4.9).
+A shared file caplet cannot edit safely is reported once as
+`acf.apply.uneditable`; `buildEmitPlan` drops every planned change to its
+regions, whichever capability reported it, and the sweep and `caplet remove`
+keep its entries (`uneditableManagedFiles` in
+`apps/caplet/src/apply/sidecar.ts`).
 Canonical-root entries are kept while their capability and facet exist and
 the facet was not planned into that root. Before writing,
 each install root is checked against its output boundary (the root, a
@@ -1154,8 +1167,9 @@ diagnostics and reported outcomes into the compatibility report.
 caplet then marks the capability blocked for that target in `EmitPlan.blocked`
 (`apps/caplet/src/internal/workflow.ts`) and writes, updates, and removes
 nothing of it there. Other capabilities and targets apply, and the command
-exits 2 (`blockingExitCode` in `apps/caplet/src/internal/output.ts`). Any
-error other than a refusal, including a resolved capability's own validation
+exits 2 (`blockingExitCode` in `apps/caplet/src/internal/output.ts`). A file
+reported as `acf.apply.uneditable` likewise stops only its own changes, and
+does not undo an `add`. Any other error, including a resolved capability's own validation
 errors, stops apply, add, and update before writing. The plan carries every
 diagnostic of each planned capability, so these commands also show its
 warnings and lossy notes, each once.
@@ -1226,7 +1240,8 @@ instructions), and `hooks.ts`. The Claude plugin writer is
 - **MCP files.** `mcpPathFor` in `packages/adapters/src/common/mcp.ts` is
   the one place that maps target and scope to the MCP config file (SPEC
   §22.5). Codex entries live between `# acf:begin <name>` and
-  `# acf:end <name>` marker lines in `config.toml`.
+  `# acf:end <name>` marker lines in `config.toml`, where caplet owns only the
+  server's tables (§4.2.1).
 - **Server-name conflicts.** `withholdConflictingMcpServers`
   (`apps/caplet/src/internal/mcp-conflicts.ts`) withholds a server name
   claimed by two capabilities, or already defined by the user without
@@ -2472,6 +2487,7 @@ acf.emit.drift                               # managed region changed on disk si
 acf.apply.drift                              # owned content changed since planning, or a stale removal the user edited; skipped (warn)
 acf.apply.outside-root                       # write would escape the output root (error)
 acf.apply.unowned                            # unowned file or capability directory differs from desired content (error)
+acf.apply.uneditable                         # shared host file caplet cannot edit safely (invalid JSON, a non-object or repeated key on the way, an unpaired Markdown marker); left as it is while the rest applies (error)
 acf.remove.snapshot-kept                     # remove left a snapshot directory no lock entry records (warn)
 acf.emit.managed-notice-reserved-path        # capability ships a file at the reserved notice name (error)
 acf.emit.managed-notice-destination-collision # reserved notice path holds a file caplet does not own (error)
@@ -2613,7 +2629,7 @@ target's extension schema.
 
 Caplet applies `FileDiff[]` after the entire emit pipeline completes
 (diagnostics surface first; nothing is written if there are `error`
-diagnostics).
+diagnostics other than a refusal or an uneditable file, §4.6).
 
 ```ts
 export async function applyDiffs(

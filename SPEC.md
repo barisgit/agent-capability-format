@@ -2131,7 +2131,7 @@ Implementations MUST follow this namespace convention:
 | `acf.core.*`                         | Pending core meanings.                           |
 | `acf.source.*`                       | Format detection, foreign readers, snapshots.    |
 | `acf.selection.*`                    | `include`/`exclude`/`only`/`except` selection.   |
-| `acf.apply.*`                        | Plan-time drift and output containment.          |
+| `acf.apply.*`                        | Drift, ownership, uneditable files, output containment. |
 | `acf.claude.*`, `acf.migration.*`    | Claude carrier, host registration, migration.    |
 
 Cross-capability naming diagnostics and recovery are defined in §17.5–§17.6.
@@ -3106,6 +3106,16 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
   the user's: an existing link at that file itself, such as one into a
   dotfiles checkout, is written through wherever it points; its parent
   directories are still checked.
+- A shared host file whose owned regions cannot be located without guessing
+  MUST be left as it is: planning reports `acf.apply.uneditable` (`error`)
+  once for the file with the reason and position, writes and removes nothing
+  in it for any capability, and keeps its sidecar entries. Other files and
+  targets, `add` included, continue, and the command exits 2. This holds for
+  a JSON file that does not parse (comments and trailing commas are not
+  supported), whose root or a value on the way to an owned entry is not an
+  object, or that repeats a key on that way; and for a Markdown file with an
+  unpaired marker. A begin marker pairs only with the next end marker of its
+  name when no other begin marker of that name lies between them.
 - Adapters MUST preserve unowned content byte-for-byte in any file they
   patch. Reformatting outside owned regions is forbidden.
 - Adapters MUST diagnose every effect, hook event, instruction trigger,

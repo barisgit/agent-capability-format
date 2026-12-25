@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { extractMarkedBlock, removeMarkedBlock, replaceMarkedBlock } from "../src/common/markers";
+import {
+  extractMarkedBlock,
+  markerProblem,
+  removeMarkedBlock,
+  replaceMarkedBlock,
+} from "../src/common/markers";
 
 const a = '[mcp_servers.a]\ncommand = "a"';
 const b = '[mcp_servers.b]\ncommand = "b"';
@@ -47,4 +52,22 @@ test("marker text that is not a whole line is not a marker", () => {
 
   expect(extractMarkedBlock(text, "a")).toBeNull();
   expect(removeMarkedBlock(text, "a")).toBe(text);
+});
+
+test("a Markdown marker without its partner is reported with the line to restore", () => {
+  const begin = "<!-- acf:begin a.x -->";
+  const end = "<!-- acf:end a.x -->";
+  const block = `${begin}\nbody\n${end}\n`;
+
+  expect(markerProblem(`${block}\nnotes\n\n${block}`)).toBeNull();
+  expect(markerProblem(`notes\n${begin}\nbody\nnotes\n`)).toBe(
+    `line 2, \`${begin}\`, has no matching end marker; restore the line \`${end}\` after the block`,
+  );
+  expect(markerProblem(`body\n${end}\n`)).toBe(
+    `line 2, \`${end}\`, has no matching begin marker; restore the line \`${begin}\` before the block`,
+  );
+  // The first begin marker does not reach over the second one to its end marker.
+  expect(markerProblem(`${begin}\nbody\nnotes\n\n${block}`)).toContain("line 1,");
+  expect(() => replaceMarkedBlock(`${begin}\nbody\nnotes\n\n${block}`, "a.x", "new")).toThrow();
+  expect(markerProblem(block.replaceAll("\n", "\r\n"))).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { UNEDITABLE_FILE_CODE } from "@caplet/adapters/common";
 import { type Diagnostic, type ExecutableChange, type TargetId, targetIds } from "@caplet/core";
 import { colors } from "consola/utils";
 import { type ExitCode, readQuiet, readStrict, readVerbose } from "./args.js";
@@ -185,16 +186,22 @@ function diagnosticKey(diagnostic: Diagnostic): string {
  * The exit code of plan diagnostics that stop a command before it writes anything. A refusal
  * (`acf.support.refused`) does not count: the plan already holds no change for the refused
  * component's capability on that target (`EmitPlan.blocked`), so the rest of the plan applies
- * and the command exits non-zero afterwards through {@link exitCodeForDiagnostics}.
+ * and the command exits non-zero afterwards through {@link exitCodeForDiagnostics}. Neither does a
+ * file caplet cannot edit (`acf.apply.uneditable`), which the plan leaves out.
  */
 export function blockingExitCode(
   diagnostics: readonly Diagnostic[],
   args: Record<string, unknown>,
 ): ExitCode {
   return exitCodeForDiagnostics(
-    diagnostics.filter((diagnostic) => diagnostic.code !== "acf.support.refused"),
+    editableOnly(diagnostics).filter((diagnostic) => diagnostic.code !== "acf.support.refused"),
     args,
   );
+}
+
+/** `diagnostics` without those of files caplet leaves alone, which fail nothing else. */
+export function editableOnly(diagnostics: readonly Diagnostic[]): Diagnostic[] {
+  return diagnostics.filter((diagnostic) => diagnostic.code !== UNEDITABLE_FILE_CODE);
 }
 
 /** 4 for a lossy diagnostic under `--strict`, else 2 for an error, else 0. */

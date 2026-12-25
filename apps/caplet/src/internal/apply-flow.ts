@@ -13,6 +13,7 @@ import { plannedExecutableChanges } from "./fetch-scopes.js";
 import { printJson, readJson } from "./json.js";
 import {
   blockingExitCode,
+  editableOnly,
   exitCodeForDiagnostics,
   printDiagnostics,
   type Reporter,
@@ -40,9 +41,10 @@ export type PlanAndApplyInput = {
  * report, the plan, the executable change report and the applied counts as `apply` does, or one
  * `--json` envelope with `plan`, `applied` (null when nothing was written), `outcomes` and
  * `executables`. The report never prompts or
- * blocks: adding or updating the source is the approval (design D10). Sets the exit code.
+ * blocks: adding or updating the source is the approval (design D10). Sets the exit code and
+ * returns whether the sources are installed: nothing failed but files caplet cannot edit.
  */
-export async function planAndApply(input: PlanAndApplyInput): Promise<void> {
+export async function planAndApply(input: PlanAndApplyInput): Promise<boolean> {
   const { args, command } = input;
   const json = readJson(args);
   const out = reporter(args);
@@ -58,6 +60,8 @@ export async function planAndApply(input: PlanAndApplyInput): Promise<void> {
     executables,
     ...claudeJson(claude),
   });
+  const installed = (reported: readonly Diagnostic[]) =>
+    exitCodeForDiagnostics(editableOnly(reported), args) === 0;
   const blocking = blockingExitCode(diagnostics, args);
   // Refused capabilities are already out of the plan for their targets; the rest applies.
   const planCode = exitCodeForDiagnostics(diagnostics, args);
@@ -69,7 +73,7 @@ export async function planAndApply(input: PlanAndApplyInput): Promise<void> {
       out.compatibility(plan.outcomes, plan.targets);
       if (plan.diffs.some((item) => item.conflict === true)) out.plan(view);
     }
-    return;
+    return false;
   }
   if (!json) {
     printDiagnostics(diagnostics, args);
@@ -88,7 +92,7 @@ export async function planAndApply(input: PlanAndApplyInput): Promise<void> {
       out.executables(executables);
       printClaude(out, settled.claude, "applied");
     }
-    return;
+    return installed(all);
   }
   if (!json) {
     out.log("");
@@ -98,21 +102,18 @@ export async function planAndApply(input: PlanAndApplyInput): Promise<void> {
   }
   const applied = await applyEmitPlan(plan);
   const counts = appliedCounts(applied);
-  const applyCode = exitCodeForDiagnostics([...diagnostics, ...applied.diagnostics], args);
+  const all = [...diagnostics, ...applied.diagnostics];
+  const applyCode = exitCodeForDiagnostics(all, args);
   process.exitCode = applyCode;
   if (json) {
-    printJson(
-      command,
-      applyCode === 0,
-      [...diagnostics, ...applied.diagnostics],
-      envelope(counts, applied.claude),
-    );
-    return;
+    printJson(command, applyCode === 0, all, envelope(counts, applied.claude));
+    return installed(all);
   }
   printDiagnostics(applied.diagnostics, args);
   out.log("");
   out.done(appliedLine(counts, view.fileCount));
   printClaude(out, applied.claude, "applied");
+  return installed(all);
 }
 
 /** The `applied` field of a `--json` envelope: distinct files apply wrote or deleted. */
@@ -220,6 +221,7 @@ export function reportEmptyPlan(out: Reporter, plan: EmitPlan, dryRun: boolean):
   const entries = `${stale} stale sidecar ${stale === 1 ? "entry" : "entries"}`;
   if (stale > 0 && dryRun) out.pending(`${entries} to clean up`);
   else if (stale > 0) out.done(`Cleaned up ${entries}`);
-  else if (plan.blocked.length > 0) out.warn("Nothing else to apply");
+  else if (plan.diagnostics.some((diagnostic) => diagnostic.severity === "error"))
+    out.warn("Nothing else to apply");
   else out.done("Everything up to date");
 }

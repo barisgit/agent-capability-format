@@ -18,6 +18,7 @@ import {
   hashOwnedRegions,
   type ManagedEntry,
   ownershipKey,
+  ownsRegions,
   readSidecar,
   relativeSidecarPath,
   sidecarPath,
@@ -58,6 +59,8 @@ export type SweepInput = {
   keptOutput: ReadonlySet<string>;
   /** What a refusal removes of a blocked capability's earlier output, by the same key. */
   refusedOutput: ReadonlyMap<string, RefusedOutput>;
+  /** Absolute paths of the files caplet cannot edit; their entries stay as recorded. */
+  uneditable: ReadonlySet<string>;
   /** Claude install roots of the plan, which decide whether a removal is a migration. */
   claudeRoots: readonly ClaudeRootPlan[];
 };
@@ -93,6 +96,8 @@ export type SweepResult = {
  * earlier output cannot be told apart per component, removes all of it. Each removal is reported
  * once as `acf.support.removed` with the refusal's recovery; a refused region kept because the
  * user edited the file gets `acf.apply.drift` naming the refused component instead.
+ *
+ * Entries for regions of a file caplet cannot edit safely (`uneditable`) stay as they are.
  *
  * A removal whose owned regions no longer hash to the sidecar's record was edited by the user, so
  * it is not planned: the file and its entry stay and `acf.apply.drift` says why, on every plan
@@ -222,6 +227,11 @@ function sweepEntry(
 ): void {
   const { root, desired, input, result } = sweep;
   const { installRoot, context } = root;
+  if (ownsRegions(entry.owns) && input.uneditable.has(path.resolve(installRoot, entry.path))) {
+    const refused = sweep.refusals.get(entry.capability);
+    if (refused?.whole) sweep.removals.wholeRemoval(entry.capability, refused, undefined);
+    return;
+  }
   const pathKey = `${installRoot}\u0000${entry.path}`;
   const stale = entry.owns.filter(
     (own) => !desired.owns.has(`${pathKey}\u0000${entry.capability}\u0000${ownershipKey(own)}`),

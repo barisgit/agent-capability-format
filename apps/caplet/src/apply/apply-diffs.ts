@@ -1,6 +1,11 @@
 import { chmod, mkdir, readdir, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { extractMarkedBlock, mergeJson, replaceMarkedBlock } from "@caplet/adapters/common";
+import {
+  extractMarkedBlock,
+  mergeJson,
+  regionEditProblem,
+  replaceMarkedBlock,
+} from "@caplet/adapters/common";
 import {
   type AcfManagedSidecar,
   type AcfOwnership,
@@ -156,12 +161,9 @@ async function matchesPlan(diff: FileDiff, absolutePath: string): Promise<boolea
     return contentEquals(current, diff.before);
   }
   const current = await readTextIfExists(absolutePath);
-  try {
-    return hashOwnedRegions(current, diff.owns) === hashOwnedRegions(diff.before, diff.owns);
-  } catch {
-    // The file no longer parses as the structure the owned regions point into.
-    return false;
-  }
+  // The plan leaves out files caplet cannot edit, so this one became uneditable since.
+  if (regionEditProblem(current, diff.owns) !== null) return false;
+  return hashOwnedRegions(current, diff.owns) === hashOwnedRegions(diff.before, diff.owns);
 }
 
 function driftDiagnostic(diff: FileDiff, absolutePath: string, capability: string): Diagnostic {

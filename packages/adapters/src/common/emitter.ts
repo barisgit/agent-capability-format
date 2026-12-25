@@ -31,6 +31,7 @@ import { refuseHooks } from "./hooks.js";
 import { replaceMarkedBlock } from "./markers.js";
 import { mcpPathFor } from "./mcp.js";
 import { renderMarkdownFile } from "./text.js";
+import { regionEditProblem, uneditableFile } from "./uneditable.js";
 
 /**
  * Where one target's loose files go. The support cells decide which families are written; a
@@ -215,8 +216,7 @@ async function emitInstructions(
     });
     diffs.push(...(await instructionAssetDiffs(input.capability, instruction, fs, rulesDir)));
   }
-  if (blocks.length > 0 && layout.alwaysInstructionFile !== undefined)
-    diffs.push(await markedBlocksDiff(fs, layout.alwaysInstructionFile, blocks));
+  if (blocks.length > 0) diffs.push(...(await markedBlocksDiff(fs, layout, blocks, diagnostics)));
   return diffs;
 }
 
@@ -230,21 +230,27 @@ function destination(dir: string | undefined, target: TargetId, activation: stri
 /** One caplet-owned region of a shared text file. */
 type MarkedBlock = { name: string; body: string };
 
-/** Writes `blocks` into `file` as marked regions, keeping the rest of the file. */
+/**
+ * Writes `blocks` into the target's always-on file as marked regions, keeping the rest of the
+ * file; nothing but a diagnostic when caplet cannot edit the file safely.
+ */
 async function markedBlocksDiff(
   fs: ReadOnlyFs,
-  file: string,
+  layout: AdapterLayout,
   blocks: readonly MarkedBlock[],
-): Promise<FileDiff> {
+  diagnostics: Diagnostic[],
+): Promise<FileDiff[]> {
+  const file = destination(layout.alwaysInstructionFile, layout.targetId, "always");
   const before = await fs.readText(file);
+  const owns = blocks.map(({ name }) => ({ kind: "marker", name }) satisfies AcfOwnership);
+  const problem = regionEditProblem(before, owns);
+  if (problem !== null) {
+    diagnostics.push(uneditableFile(file, problem, layout.targetId));
+    return [];
+  }
   let after = before ?? "";
   for (const { name, body } of blocks) after = replaceMarkedBlock(after, name, body);
-  return makeFileDiff(
-    file,
-    before,
-    after,
-    blocks.map(({ name }) => ({ kind: "marker", name }) satisfies AcfOwnership),
-  );
+  return [makeFileDiff(file, before, after, owns)];
 }
 
 async function readProseAssets(

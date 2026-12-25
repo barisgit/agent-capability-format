@@ -3,6 +3,10 @@
  * comments. A marker is a whole line; the same text inside a longer line is not one. A region
  * named `mcp_servers.<server>` lives in Codex `config.toml` (`toml-region.ts`); any other name is
  * a region of a Markdown file between HTML comments, which is all caplet's from marker to marker.
+ *
+ * A Markdown begin marker pairs only with the next end marker of its name, with no other begin
+ * marker of that name between them. The functions below throw when a marker of the region has no
+ * partner, because its extent is then unknown; callers check {@link markerProblem} first.
  */
 import {
   extractTomlRegion,
@@ -50,6 +54,21 @@ export function removeMarkedBlock(text: string, name: string): string {
   return `${text.slice(0, start)}${text.slice(end)}`;
 }
 
+/**
+ * The first Markdown marker in `text` without its partner, of any region, with its line and the
+ * marker line to restore; null when every marker is paired.
+ */
+export function markerProblem(text: string): string | null {
+  const markers = markersIn(text);
+  const unpaired = markers.find((marker) => partnerOf(marker, markers) === undefined);
+  if (unpaired === undefined) return null;
+  const line = text.slice(0, unpaired.start).split("\n").length;
+  const { kind, name } = unpaired;
+  const [missing, where] =
+    kind === "begin" ? (["end", "after"] as const) : (["begin", "before"] as const);
+  return `line ${line}, \`${markerLine(kind, name)}\`, has no matching ${missing} marker; restore the line \`${markerLine(missing, name)}\` ${where} the block`;
+}
+
 function lineBreakAt(text: string, index: number): number {
   if (text.startsWith("\r\n", index)) return 2;
   return text.startsWith("\n", index) ? 1 : 0;
@@ -67,14 +86,22 @@ function markersIn(text: string): Marker[] {
   }));
 }
 
+/** The marker of the other kind that is `marker`'s direct neighbour among those of its name. */
+function partnerOf(marker: Marker, markers: readonly Marker[]): Marker | undefined {
+  const named = markers.filter((candidate) => candidate.name === marker.name);
+  const neighbour = named[named.indexOf(marker) + (marker.kind === "begin" ? 1 : -1)];
+  return neighbour?.kind === marker.kind ? undefined : neighbour;
+}
+
 /** The first region `name`; `start` and `end` span its markers. */
 type Located = { start: number; bodyStart: number; bodyEnd: number; end: number };
 
 function locate(text: string, name: string): Located | null {
   const markers = markersIn(text).filter((marker) => marker.name === name);
-  const first = markers.findIndex((marker) => marker.kind === "begin");
-  const begin = markers[first];
-  const end = markers.slice(first + 1).find((marker) => marker.kind === "end");
+  if (markers.some((marker) => partnerOf(marker, markers) === undefined)) {
+    throw new Error(`unpaired marker of region ${name}`);
+  }
+  const [begin, end] = markers;
   if (begin === undefined || end === undefined) return null;
   return { start: begin.start, bodyStart: begin.end, bodyEnd: end.start, end: end.end };
 }

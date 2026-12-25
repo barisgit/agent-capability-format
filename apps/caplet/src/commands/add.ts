@@ -31,6 +31,7 @@ import {
   readManifestForMutation,
 } from "../internal/manifest.js";
 import {
+  editableOnly,
   exitCodeForDiagnostics,
   printDiagnostics,
   type Reporter,
@@ -92,8 +93,15 @@ async function addSource(args: Record<string, unknown>): Promise<void> {
   let succeeded = false;
   try {
     await addManifestEntry(root, entry);
-    await applyAddedSource(args, root, entry, parsedSource.source, selected, inspection, out);
-    succeeded = Number(process.exitCode ?? 0) === 0;
+    succeeded = await applyAddedSource(
+      args,
+      root,
+      entry,
+      parsedSource.source,
+      selected,
+      inspection,
+      out,
+    );
   } finally {
     // Preserve comments, formatting and even absence on every failed add, not a reserialization.
     if (!succeeded) {
@@ -103,7 +111,10 @@ async function addSource(args: Record<string, unknown>): Promise<void> {
   }
 }
 
-/** Resolves and applies the newly declared source, or reports a manifest-only add. */
+/**
+ * Resolves and applies the newly declared source, or reports a manifest-only add. Returns whether
+ * the source stays added: a file caplet cannot edit only fails the exit code.
+ */
 async function applyAddedSource(
   args: Record<string, unknown>,
   root: ScopeRoot,
@@ -112,7 +123,7 @@ async function applyAddedSource(
   selected: string[],
   inspection: SelectionInspection,
   out: Reporter,
-): Promise<void> {
+): Promise<boolean> {
   const { scope } = root;
   const { inventory } = inspection;
   const json = readJson(args);
@@ -130,32 +141,33 @@ async function applyAddedSource(
     // Nothing is resolved or installed yet; the apply that installs it reports executables.
     if (json) printJson("add", true, inventory.diagnostics, unappliedEnvelope(added));
     else printDiagnostics(inventory.diagnostics, args);
-    return;
+    return true;
   }
   const scopedArgs = { ...args, scope };
   const prefetchedSources = new Map([
     [inspection.prefetched.fetched.sourceId, inspection.prefetched],
   ]);
   const validatedPlan = await validateAddedSource(scopedArgs, prefetchedSources, added, out);
-  if (validatedPlan === null) return;
+  if (validatedPlan === null) return false;
   const installed = await installedExecutables(scopedArgs);
+  let succeeded = false;
   await withInstallerRollback(
     root,
     async () => {
       const fetched = await fetchScopes(scopedArgs, "auto", undefined, { prefetchedSources });
-      await planAndApply({
+      succeeded = await planAndApply({
         command: "add",
         args: scopedArgs,
         diagnostics: fetched.diagnostics,
         installed,
         payload: { added },
       });
-      const succeeded = Number(process.exitCode ?? 0) === 0;
       if (succeeded && !json) printAdded(out, entry.source.kind, added);
       return succeeded;
     },
     validatedPlan,
   );
+  return succeeded;
 }
 
 /** Rejects resolution, facet and destination conflicts against disposable snapshots before commit. */
@@ -186,8 +198,8 @@ async function validateAddedSource(
     });
     const diagnostics = [...fetched.diagnostics, ...plan.diagnostics];
     await outsideRootFailures(plan, diagnostics);
+    if (exitCodeForDiagnostics(editableOnly(diagnostics), args) === 0) return plan;
     const code = exitCodeForDiagnostics(diagnostics, args);
-    if (code === 0) return plan;
     process.exitCode = code;
     const view = buildPlanView(plan.diffs);
     if (readJson(args))

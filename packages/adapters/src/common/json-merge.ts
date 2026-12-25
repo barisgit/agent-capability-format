@@ -13,7 +13,8 @@ type ArrayElement = { index: number; valueStart: number; valueEnd: number };
 /**
  * `currentText` with `newValue` set at `pointer`, creating missing parents (an array for a `-` or
  * index segment, else an object). An empty or missing file becomes a fresh two-space document.
- * Throws on invalid JSON or a non-object root.
+ * Throws on invalid JSON, a non-object root, or a value on the way that is not an object or array;
+ * see {@link jsonEditProblem}.
  */
 export function mergeJson(currentText: string | null, pointer: string, newValue: unknown): string {
   if (currentText === null || currentText.trim() === "") {
@@ -24,6 +25,103 @@ export function mergeJson(currentText: string | null, pointer: string, newValue:
   // The text editor below assumes well-formed JSON; parsing first rejects anything else.
   JSON.parse(currentText);
   return mergeJsonText(currentText, pointer, newValue);
+}
+
+/**
+ * Why caplet cannot edit the entries `pointers` name in JSON `text`, or null when it can: the text
+ * does not parse, a value on the way to an entry is not an object, or a key on that way appears
+ * twice, where hosts read the last one and an edit would change the first. An array is allowed
+ * below the top-level values when the pointer indexes it.
+ */
+export function jsonEditProblem(text: string, pointers: readonly string[]): string | null {
+  if (text.trim() === "") return null;
+  try {
+    JSON.parse(text);
+  } catch {
+    const at = lineAndColumn(text, jsonErrorOffset(text));
+    return `it is not valid JSON at ${at} (comments and trailing commas are not supported yet)`;
+  }
+  for (const pointer of pointers) {
+    const problem = pointerProblem(text, decodePointer(pointer));
+    if (problem !== null) return problem;
+  }
+  return null;
+}
+
+function pointerProblem(text: string, segments: readonly string[]): string | null {
+  let start = skipWhitespace(text, 0);
+  let end = trimEnd(text, text.length);
+  for (const [depth, segment] of segments.entries()) {
+    const container = containerAt(text, start, end);
+    const indexed = depth > 1 && container?.kind === "array" && /^(-|\d+)$/.test(segment);
+    if (container === null || (container.kind === "array" && !indexed)) {
+      const name = depth === 0 ? "its root" : `the value of ${JSON.stringify(segments[depth - 1])}`;
+      return `${name} is not an object (${lineAndColumn(text, start)})`;
+    }
+    let member: { valueStart: number; valueEnd: number } | null;
+    if (container.kind === "array") member = findArrayElement(text, start, end, segment);
+    else {
+      const first = findObjectProperty(text, start, end, segment);
+      const comma = first === null ? -1 : skipWhitespace(text, first.valueEnd);
+      const again = text[comma] === "," ? findObjectProperty(text, comma, end, segment) : null;
+      if (again !== null) {
+        return `the key ${JSON.stringify(segment)} appears twice (again at ${lineAndColumn(text, again.propStart)})`;
+      }
+      member = first;
+    }
+    if (member === null) return null;
+    start = member.valueStart;
+    end = member.valueEnd;
+  }
+  return null;
+}
+
+function lineAndColumn(text: string, offset: number): string {
+  const lines = text.slice(0, offset).split("\n");
+  return `line ${lines.length}, column ${(lines.at(-1) ?? "").length + 1}`;
+}
+
+/** The offset of the first token `JSON.parse` rejects in `text`; runtimes report it differently. */
+function jsonErrorOffset(text: string): number {
+  const scalar =
+    /"(?:[ !#-[\]-\uffff]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+  const closers: string[] = [];
+  let cursor = skipWhitespace(text, 0);
+  let expects: "value" | "value or close" | "key" | "key or close" | "separator" = "value";
+  while (cursor < text.length) {
+    const char = text[cursor] as string;
+    const closer = closers.at(-1);
+    if (expects === "separator") {
+      if (closer === undefined) return cursor;
+      if (char === ",") expects = closer === "}" ? "key" : "value";
+      else if (char === closer) closers.pop();
+      else return cursor;
+      cursor = skipWhitespace(text, cursor + 1);
+      continue;
+    }
+    if (expects.endsWith("close") && char === closer) {
+      closers.pop();
+      expects = "separator";
+      cursor = skipWhitespace(text, cursor + 1);
+      continue;
+    }
+    const key = expects.startsWith("key");
+    if (!key && (char === "{" || char === "[")) {
+      closers.push(char === "{" ? "}" : "]");
+      expects = char === "{" ? "key or close" : "value or close";
+      cursor = skipWhitespace(text, cursor + 1);
+      continue;
+    }
+    scalar.lastIndex = cursor;
+    if ((key && char !== '"') || !scalar.test(text)) return cursor;
+    cursor = skipWhitespace(text, scalar.lastIndex);
+    if (key) {
+      if (text[cursor] !== ":") return cursor;
+      cursor = skipWhitespace(text, cursor + 1);
+    }
+    expects = key ? "value" : "separator";
+  }
+  return cursor;
 }
 
 /**
@@ -78,17 +176,7 @@ function mergeAt(
         formatValue(newValue, lineIndentAt(text, property.valueStart)),
       );
     const child = containerAt(text, property.valueStart, property.valueEnd);
-    if (child === null) {
-      return replaceRange(
-        text,
-        property.valueStart,
-        property.valueEnd,
-        formatValue(
-          buildFromSegments(segments, index + 1, newValue),
-          lineIndentAt(text, property.valueStart),
-        ),
-      );
-    }
+    if (child === null) throw new Error(`JSON value of ${segment} must be an object`);
     return mergeAt(text, child, segments, index + 1, newValue);
   }
 
@@ -109,17 +197,7 @@ function mergeAt(
       formatValue(newValue, lineIndentAt(text, element.valueStart)),
     );
   const child = containerAt(text, element.valueStart, element.valueEnd);
-  if (child === null) {
-    return replaceRange(
-      text,
-      element.valueStart,
-      element.valueEnd,
-      formatValue(
-        buildFromSegments(segments, index + 1, newValue),
-        lineIndentAt(text, element.valueStart),
-      ),
-    );
-  }
+  if (child === null) throw new Error(`JSON value of ${segment} must be an object`);
   return mergeAt(text, child, segments, index + 1, newValue);
 }
 

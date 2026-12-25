@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { extractMarkedBlock, removeMarkedBlock } from "@caplet/adapters/common";
+import {
+  extractMarkedBlock,
+  regionEditProblem,
+  removeMarkedBlock,
+  uneditableFile,
+} from "@caplet/adapters/common";
 import {
   type AcfManagedSidecar,
   type AcfOwnership,
@@ -15,6 +20,7 @@ import {
   isRecord,
   type SidecarTarget,
   stableJson,
+  type TargetId,
   targetIds,
 } from "@caplet/core";
 import { readTextIfExists } from "../internal/fs.js";
@@ -107,6 +113,36 @@ export function detectDrift(sidecar: AcfManagedSidecar, fs: DriftFs): Diagnostic
   return diagnostics;
 }
 
+/**
+ * `acf.apply.uneditable` for each file under `installRoot` that `sidecar` records regions of and
+ * caplet cannot edit safely, by its sidecar path. Nothing may read or change the regions of such a
+ * file, and its entries stay recorded.
+ */
+export function uneditableManagedFiles(
+  sidecar: AcfManagedSidecar,
+  installRoot: string,
+  targetId?: TargetId,
+): Map<string, Diagnostic> {
+  const disk = diskDriftFs(installRoot);
+  const uneditable = new Map<string, Diagnostic>();
+  const regions = sidecar.managed.filter((entry) => ownsRegions(entry.owns));
+  for (const [relativePath, entries] of groupByPath(regions)) {
+    const problem = regionEditProblem(
+      disk.readText(relativePath),
+      entries.flatMap((entry) => entry.owns),
+    );
+    if (problem === null) continue;
+    const file = path.resolve(installRoot, relativePath);
+    uneditable.set(relativePath, uneditableFile(file, problem, targetId));
+  }
+  return uneditable;
+}
+
+/** Whether `owns` names regions of a file shared with the user rather than a whole file. */
+export function ownsRegions(owns: readonly AcfOwnership[]): boolean {
+  return !owns.some((own) => own.kind === "file");
+}
+
 /** A {@link DriftFs} reading paths relative to `installRoot` from disk; a missing file reads as `null`. */
 export function diskDriftFs(installRoot: string): Required<DriftFs> {
   return {
@@ -160,7 +196,10 @@ export function removeOwnedRegionsFromText(text: string, owns: readonly AcfOwner
   return after;
 }
 
-/** The `sha256-` hash of the regions `owns` names in `content`, independent of their order. */
+/**
+ * The `sha256-` hash of the regions `owns` names in `content`, independent of their order. Throws
+ * when `content` is a file caplet cannot edit ({@link uneditableManagedFiles}).
+ */
 export function hashOwnedRegions(
   content: FileContent | null,
   owns: readonly AcfOwnership[],
