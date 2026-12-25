@@ -10,7 +10,7 @@ import {
   settleEmptyPlan,
 } from "../internal/apply-flow.js";
 import { applyEmitPlan } from "../internal/apply-plan.js";
-import { readQuiet, readVerbose, readYes } from "../internal/args.js";
+import { readCwd, readQuiet, readScope, readVerbose, readYes } from "../internal/args.js";
 import { previewedDiffs } from "../internal/claude-gates.js";
 import { type ClaudeReport, previewClaude } from "../internal/claude-host-flow.js";
 import { canPrompt, confirm, runCommandSafely } from "../internal/command.js";
@@ -21,6 +21,7 @@ import {
   plannedExecutableChanges,
 } from "../internal/fetch-scopes.js";
 import { printJson, readJson } from "../internal/json.js";
+import { refuseMissingManifests } from "../internal/missing-manifest.js";
 import {
   blockingExitCode,
   exitCodeForDiagnostics,
@@ -35,6 +36,7 @@ import {
   reachBlock,
   reachToJson,
 } from "../internal/plan-view.js";
+import { resolveScopeRoots } from "../internal/scopes.js";
 import { specToCittyArgs } from "../internal/spec.js";
 import { collectReach, type EmitPlan, type Reach } from "../internal/workflow.js";
 
@@ -52,6 +54,8 @@ export const applyCommand = defineCommand({
 async function applyManifests(args: Record<string, unknown>): Promise<void> {
   const json = readJson(args);
   const dryRun = args["dry-run"] === true;
+  const cwd = readCwd(args);
+  await refuseMissingManifests(await resolveScopeRoots(readScope(args), cwd), cwd);
   const installed = await installedExecutables(args);
   // A plan that may ask before deleting is first built from a disposable resolution, so a
   // declined prompt leaves the installed snapshots and the lock as they were.

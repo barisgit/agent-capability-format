@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, readlink, rm, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 import { resolveCapabilities, writeLockfile } from "../src";
 import { cleanup, tempDir, testScopeRoot, writeText } from "./helpers";
@@ -52,6 +52,43 @@ test("a failed lock write rolls back replaced, removed and newly installed snaps
     expect((await readdir(root.capabilitiesDir)).sort()).toEqual(["cap-0", "cap-1"]);
   } finally {
     await chmod(lockDir, 0o755).catch(() => {});
+    await cleanup(dir);
+  }
+});
+
+test("lock writes keep a symbolic link and replace the file it points to", async () => {
+  const dir = await tempDir();
+  try {
+    const target = path.join(dir, "dotfiles", "capabilities.lock");
+    const link = path.join(dir, "capabilities.lock");
+    await symlink(path.join("dotfiles", "capabilities.lock"), link);
+    // The first write goes through a dangling link, the second replaces an existing file.
+    await writeLockfile(link, { acf: 1, entries: [] });
+    const inode = (await stat(target)).ino;
+    await writeLockfile(link, { acf: 1, entries: [] });
+    expect(await readlink(link)).toBe(path.join("dotfiles", "capabilities.lock"));
+    expect((await stat(target)).ino).not.toBe(inode);
+    expect(await readdir(path.dirname(target))).toEqual(["capabilities.lock"]);
+  } finally {
+    await cleanup(dir);
+  }
+});
+
+test("a missing capabilities.yml does not resolve a locked scope to nothing", async () => {
+  const dir = await tempDir();
+  try {
+    const root = testScopeRoot("project", path.join(dir, ".agents"));
+    const source = path.join(dir, "one");
+    await writeText(path.join(source, "acf.yml"), "acf: 1\nname: one\nversion: 1.0.0\n");
+    await writeText(root.manifestPath, `acf: 1\ncapabilities:\n  - source: path:${source}\n`);
+    await resolveCapabilities({ scopeRoot: root, mode: "auto" });
+    const lock = await readFile(root.lockPath, "utf8");
+    await rm(root.manifestPath);
+    const result = await resolveCapabilities({ scopeRoot: root, mode: "auto" });
+    expect(result.diagnostics.map((item) => item.code)).toEqual(["acf.capabilities-yml.missing"]);
+    expect(await readFile(root.lockPath, "utf8")).toBe(lock);
+    expect(await readdir(root.capabilitiesDir)).toEqual(["one"]);
+  } finally {
     await cleanup(dir);
   }
 });

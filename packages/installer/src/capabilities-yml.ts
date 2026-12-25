@@ -8,27 +8,31 @@ import {
   closestKey,
   type Diagnostic,
   isErrno,
+  linkTarget,
   parseYaml,
   pushZodIssues,
+  type ScopeRoot,
   sourceUrlCredentialProblem,
   validateApplicabilityDecl,
 } from "@caplet/core";
 import { entrySourceId } from "./lockfile.js";
 
 /**
- * Reads and validates a scope's `capabilities.yml`. A missing file reads as an empty
- * manifest. Unparseable or invalid content, or a source URL carrying credentials, yields
+ * Reads and validates a scope's `capabilities.yml`. A missing file (or a
+ * dangling link) reads as an empty manifest with `missing` set, which is only what the user wants
+ * while nothing is installed ({@link missingManifestDiagnostic}). Unparseable or invalid content, or a source URL carrying credentials, yields
  * error diagnostics and an empty manifest, so nothing from it is used; duplicate source
  * entries are reported and kept.
  */
 export async function readCapabilitiesYml(
   manifestPath: string,
-): Promise<{ value: CapabilitiesYml; diagnostics: Diagnostic[] }> {
+): Promise<{ value: CapabilitiesYml; diagnostics: Diagnostic[]; missing?: true }> {
   let raw: string;
   try {
     raw = await readFile(manifestPath, "utf8");
   } catch (error) {
-    if (isErrno(error, "ENOENT")) return { value: emptyCapabilitiesYml(), diagnostics: [] };
+    if (isErrno(error, "ENOENT"))
+      return { value: emptyCapabilitiesYml(), diagnostics: [], missing: true };
     throw error;
   }
 
@@ -68,6 +72,27 @@ export async function readCapabilitiesYml(
     return { value: emptyCapabilitiesYml(), diagnostics };
   diagnostics.push(...duplicateEntryDiagnostics(value, path.dirname(manifestPath)));
   return { value, diagnostics };
+}
+
+/**
+ * `acf.capabilities-yml.missing`: the scope has no manifest while something is installed for it,
+ * so its absence must not uninstall that. Names both ways out; `caplet init` creates only a
+ * project manifest.
+ */
+export async function missingManifestDiagnostic(root: ScopeRoot): Promise<Diagnostic> {
+  const { manifestPath, scope } = root;
+  const target = await linkTarget(manifestPath);
+  const link = target === manifestPath ? "" : ` (a dangling link to ${target})`;
+  const empty =
+    scope === "project"
+      ? "run `caplet init` in the project to create an empty one"
+      : `write \`{ acf: 1, capabilities: [] }\` to ${manifestPath}`;
+  return {
+    severity: "error",
+    code: "acf.capabilities-yml.missing",
+    message: `capabilities.yml is missing at ${manifestPath}${link}, but caplet still has capabilities installed for the ${scope} scope, so nothing was changed. Restore the file to keep them, or ${empty} and run \`caplet apply\` to uninstall them.`,
+    path: manifestPath,
+  };
 }
 
 function describeUnknownKeys(

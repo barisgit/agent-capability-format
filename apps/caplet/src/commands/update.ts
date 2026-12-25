@@ -6,6 +6,7 @@ import { readCwd, readScope, validationError } from "../internal/args.js";
 import { runCommandSafely } from "../internal/command.js";
 import { fetchScopes, installedExecutables } from "../internal/fetch-scopes.js";
 import { printJson, readJson } from "../internal/json.js";
+import { refuseMissingManifests } from "../internal/missing-manifest.js";
 import { exitCodeForDiagnostics, printDiagnostics, reporter } from "../internal/output.js";
 import { resolveScopeRoots } from "../internal/scopes.js";
 import { specToCittyArgs } from "../internal/spec.js";
@@ -23,6 +24,8 @@ export const updateCommand = defineCommand({
  */
 async function updateSources(args: Record<string, unknown>): Promise<void> {
   const name = typeof args.name === "string" ? args.name : undefined;
+  const cwd = readCwd(args);
+  await refuseMissingManifests(await resolveScopeRoots(readScope(args), cwd), cwd);
   if (name !== undefined) await ensureKnownName(args, name);
   const installed = await installedExecutables(args);
   const result = await fetchScopes(args, "force", name);

@@ -8,6 +8,7 @@ import { readCwd, readExplicitScope, validationError } from "../internal/args.js
 import { runCommandSafely } from "../internal/command.js";
 import { printJson, readJson } from "../internal/json.js";
 import { removeManifestEntries } from "../internal/manifest.js";
+import { refuseMissingManifests } from "../internal/missing-manifest.js";
 import { exitCodeForDiagnostics, printDiagnostics, reporter } from "../internal/output.js";
 import { planRemoval, removalRoots } from "../internal/removal.js";
 import { inferScope, resolveScopeRoots } from "../internal/scopes.js";
@@ -43,6 +44,7 @@ async function removeCapabilities(args: Record<string, unknown>): Promise<void> 
   const scope = await inferScope(readExplicitScope(args), cwd);
   const root = (await resolveScopeRoots(scope, cwd))[0];
   if (root === undefined) throw validationError(`unable to resolve ${scope} scope`);
+  await refuseMissingManifests([root], cwd);
   const targets = requestedTargets(args) ?? [...targetIds];
   const resolvedCwd = path.resolve(cwd);
   const roots = removalRoots({ scopeRoot: root, targets, config, cwd: resolvedCwd });

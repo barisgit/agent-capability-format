@@ -31,6 +31,7 @@ import {
   parseAddSource,
   readManifestForMutation,
 } from "../internal/manifest.js";
+import { refuseMissingManifests } from "../internal/missing-manifest.js";
 import {
   editableOnly,
   exitCodeForDiagnostics,
@@ -66,6 +67,7 @@ async function addSource(args: Record<string, unknown>): Promise<void> {
   const scope = await inferScope(readExplicitScope(args), cwd);
   const root = (await resolveScopeRoots(scope, cwd))[0];
   if (root === undefined) throw validationError(`unable to resolve ${scope} scope`);
+  await refuseMissingManifests([root], cwd);
   const parsedSource = parseAddSource(rawSource);
   const entry = manifestEntry(args, parsedSource.source, cwd);
   const json = readJson(args);

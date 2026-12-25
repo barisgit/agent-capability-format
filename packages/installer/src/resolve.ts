@@ -7,7 +7,7 @@ import {
   isErrno,
   type ScopeRoot,
 } from "@caplet/core";
-import { readCapabilitiesYml } from "./capabilities-yml.js";
+import { missingManifestDiagnostic, readCapabilitiesYml } from "./capabilities-yml.js";
 import { detectLockDrift, sameResolution, sameSelection } from "./drift.js";
 import {
   type FetchedCapability,
@@ -91,13 +91,15 @@ export type ResolvePreview = {
  * Reconciles a scope's `capabilities.yml` with its lock and installed snapshots (SPEC.md
  * §19-§20): fetches what `mode` and drift require, stages every selected capability, and
  * only when every entry succeeded and no final names collide replaces the snapshots and
- * writes the lock. On any error diagnostic the prior lock and snapshots stay. Invalid
+ * writes the lock. A missing manifest is an error while the lock has entries. On any error diagnostic the prior lock and snapshots stay. Invalid
  * manifests, sources and selections are reported as diagnostics; fetch and file-system
  * failures throw.
  */
 export async function resolveCapabilities(opts: ResolveOptions): Promise<ResolveResult> {
   const manifest = await readCapabilitiesYml(opts.scopeRoot.manifestPath);
   const existingLock = await readLockfile(opts.scopeRoot.lockPath);
+  if (manifest.missing && existingLock !== null && existingLock.entries.length > 0)
+    manifest.diagnostics.push(await missingManifestDiagnostic(opts.scopeRoot));
   // A scope that declares nothing and was never locked has nothing to reconcile.
   // Leave it untouched so running caplet does not create an empty lock or directory.
   if (manifest.value.capabilities.length === 0 && existingLock === null) {

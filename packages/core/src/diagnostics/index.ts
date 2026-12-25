@@ -74,6 +74,7 @@ export const ACF_DIAGNOSTIC_CODES = [
   "acf.taxonomy.operation.unmapped",
   "acf.capabilities-yml.source.unknown-scheme",
   "acf.capabilities-yml.duplicate-entry",
+  "acf.capabilities-yml.missing",
   "acf.capabilities-yml.unknown-key",
   "acf.capabilities-yml.invalid",
   "acf.caplet-yml.invalid",

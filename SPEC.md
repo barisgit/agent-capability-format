@@ -2300,6 +2300,20 @@ remote and local capabilities into the scope's `capabilities/` directory.
 describes what `caplet update` (or an equivalent resolver) should place
 into the scope's `capabilities/` directory.
 
+A missing file (or a dangling symbolic link) is not an empty one. While the
+scope's lock has entries, or a sidecar of its output roots records a
+capability that `capabilities/` no longer holds, a command that reads or
+reconciles the scope MUST stop with the `error`
+`acf.capabilities-yml.missing` and change nothing in any selected scope. The
+message names the path and both ways out: restore the file, or create an
+empty manifest and apply it to uninstall. An explicit empty manifest
+uninstalls everything resolved from sources; hand-written capabilities still
+in `capabilities/` stay installed.
+
+Rewriting `capabilities.yml` MUST keep the comments, key order and quoting of
+everything the edit does not change, and blank lines between entries.
+Comments attached to a removed entry MAY go with it.
+
 ### 17.4 `capabilities.yml` shape
 
 ```yaml

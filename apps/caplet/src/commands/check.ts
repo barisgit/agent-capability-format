@@ -17,6 +17,7 @@ import { readCwd, readScope } from "../internal/args.js";
 import { runCommandSafely } from "../internal/command.js";
 import { buildEmitPlan } from "../internal/emit-plan.js";
 import { printJson, readJson } from "../internal/json.js";
+import { missingManifest } from "../internal/missing-manifest.js";
 import { exitCodeForDiagnostics, printDiagnostics, reporter } from "../internal/output.js";
 import { resolveScopeRoots } from "../internal/scopes.js";
 import { specToCittyArgs } from "../internal/spec.js";
@@ -41,7 +42,7 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
   const cwd = readCwd(args);
   process.chdir(cwd);
   const scopeRoots = await resolveScopeRoots(readScope(args), cwd);
-  const { diagnostics, lockDiagnostics, capabilityCount } = await validateScopes(scopeRoots);
+  const { diagnostics, lockDiagnostics, capabilityCount } = await validateScopes(scopeRoots, cwd);
   const json = readJson(args);
   const out = reporter(args);
   let reported = [...diagnostics, ...lockDiagnostics];
@@ -111,10 +112,13 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
 }
 
 /**
- * Collects input diagnostics before emission planning; an invalid lock or a missing locked
- * snapshot skips only its scope.
+ * Collects input diagnostics before emission planning; an invalid lock, a missing manifest
+ * that still has something installed or a missing locked snapshot skips only its scope.
  */
-async function validateScopes(scopeRoots: ScopeRoot[]): Promise<{
+async function validateScopes(
+  scopeRoots: ScopeRoot[],
+  cwd: string,
+): Promise<{
   diagnostics: Diagnostic[];
   lockDiagnostics: Diagnostic[];
   capabilityCount: number;
@@ -127,6 +131,11 @@ async function validateScopes(scopeRoots: ScopeRoot[]): Promise<{
     diagnostics.push(...manifest.diagnostics);
     let lock: CapabilitiesLock | null;
     try {
+      const missing = await missingManifest(scopeRoot, cwd);
+      if (missing !== undefined) {
+        diagnostics.push(missing);
+        continue;
+      }
       lock = await readLockfile(scopeRoot.lockPath);
     } catch (error) {
       if (!(error instanceof LockfileError)) throw error;

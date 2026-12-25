@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { findProjectAgentsDir } from "@caplet/core";
+import { findProjectAgentsDir, linkTarget } from "@caplet/core";
 import { type ArgsDef, defineCommand } from "citty";
 import { readCwd, validationError } from "../internal/args.js";
 import { runCommandSafely } from "../internal/command.js";
@@ -26,7 +26,9 @@ export const initCommand = defineCommand({
       const out = reporter(context.args);
       const created = !(await exists(manifestPath));
       if (created) {
+        // A dangling link stays and gets the file it points to.
         await mkdir(agentsDir, { recursive: true });
+        await mkdir(path.dirname(await linkTarget(manifestPath)), { recursive: true });
         await writeFile(manifestPath, TEMPLATE, "utf8");
       }
       if (readJson(context.args)) {

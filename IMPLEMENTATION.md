@@ -1793,7 +1793,10 @@ export async function discoverScopes(cwd: string, home = homedir()): Promise<Sco
 
 For each `ScopeRoot`, the resolver:
 
-1. parses `capabilities.yml` if present (§7.2),
+1. parses `capabilities.yml` if present (§7.2). When it is missing while the
+   lock has entries, resolution fails with `acf.capabilities-yml.missing`;
+   caplet also refuses it before any command touches the scope when a sidecar
+   records a capability that is gone (`internal/missing-manifest.ts`),
 2. parses `capabilities.lock` if present (§7.5),
 3. enumerates directories under `capabilitiesDir/` (autoloaded capabilities),
 4. for each entry in `capabilities.yml`, fetches the selected source root if
@@ -2477,6 +2480,7 @@ acf.taxonomy.operation.unmapped              # internal alias used in adapter-si
 # capabilities.yml + lockfile
 acf.capabilities-yml.source.unknown-scheme
 acf.capabilities-yml.duplicate-entry
+acf.capabilities-yml.missing                 # no capabilities.yml while something is installed for the scope (error)
 acf.capabilities-yml.unknown-key             # key capabilities.yml does not define (error)
 acf.capabilities-yml.invalid                 # any other capabilities.yml value fails its schema (error)
 acf.caplet-yml.invalid                       # caplet.yml value fails its schema (error)
@@ -3023,6 +3027,8 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
 
 `caplet init --json` uses the same envelope as other commands, with `manifest`
 (the absolute manifest path) and `created` (false on repeated initialization).
+Through a dangling `capabilities.yml` link it keeps the link and creates the
+file it points to.
 
 For a preview of what `apply` would change on disk, use
 `caplet apply --dry-run`.

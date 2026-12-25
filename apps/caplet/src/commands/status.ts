@@ -9,6 +9,7 @@ import { previewClaude } from "../internal/claude-host-flow.js";
 import { runCommandSafely } from "../internal/command.js";
 import { buildEmitPlan } from "../internal/emit-plan.js";
 import { printJson, readJson } from "../internal/json.js";
+import { refuseMissingManifests } from "../internal/missing-manifest.js";
 import {
   exitCodeForDiagnostics,
   printDiagnostics,
@@ -43,6 +44,7 @@ export const statusCommand = defineCommand({
       const json = readJson(context.args);
       const out = reporter(context.args);
       const scopes = await resolveScopeRoots(readScope(context.args), cwd);
+      await refuseMissingManifests(scopes, cwd);
       const inventories = await scopeInventories(scopes);
       const plan = await buildEmitPlan(context.args);
       const reach = await collectReach(plan);

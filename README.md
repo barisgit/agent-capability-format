@@ -109,7 +109,10 @@ symlink must stay inside the selected project. With `--scope all`
 (the default for emission), an absent project scope means user scope only.
 `add` and `remove` infer project only from the selected directory's own
 `.agents/`; otherwise they select user scope. A manifest is optional when
-loading an existing capability tree.
+loading an existing capability tree. Once caplet has installed something from a
+manifest, a missing `capabilities.yml` stops every command for that scope with
+an error instead of uninstalling: restore the file, or create an empty one
+(`caplet init` in a project) and run `caplet apply` to uninstall.
 
 Each scope may have a `capabilities.yml` declaring remote and local sources
 to fetch into that scope's `capabilities/` directory:
