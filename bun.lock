@@ -17,7 +17,7 @@
     },
     "apps/caplet": {
       "name": "@caplet/cli",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "bin": {
         "caplet": "./dist/bin.js",
       },
@@ -37,7 +37,7 @@
     },
     "packages/adapters": {
       "name": "@caplet/adapters",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@caplet/core": "workspace:*",
         "@caplet/runtime-taxonomy": "workspace:*",
@@ -50,7 +50,7 @@
     },
     "packages/core": {
       "name": "@caplet/core",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@caplet/runtime-taxonomy": "workspace:*",
         "gray-matter": "4.0.3",
@@ -77,7 +77,7 @@
     },
     "packages/installer": {
       "name": "@caplet/installer",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@caplet/core": "workspace:*",
         "yaml": "2.8.1",
@@ -89,7 +89,7 @@
     },
     "packages/runtime-taxonomy": {
       "name": "@caplet/runtime-taxonomy",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "devDependencies": {
         "@typescript/native-preview": "7.0.0-dev.20251104.1",
         "typescript": "5.9.3",
@@ -97,7 +97,7 @@
     },
     "packages/sdk": {
       "name": "@caplet/sdk",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@caplet/adapters": "workspace:*",
         "@caplet/core": "workspace:*",

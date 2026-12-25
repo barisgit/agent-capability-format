@@ -1,6 +1,6 @@
 {
   "name": "@caplet/adapters",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Target adapters that emit Agent Capability Format capabilities into Claude Code, Codex, Cursor, OpenCode, and Pi.",
   "license": "Apache-2.0",
   "repository": {
