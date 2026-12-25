@@ -44,6 +44,8 @@ export type ClaudeReport = {
   scopes: ClaudeScopeStatus[];
   diagnostics: Diagnostic[];
   renames?: ClaudeRename[] | undefined;
+  /** {@link ClaudeHostReport.cliMissing} */
+  cliMissing?: true;
 };
 
 /**
@@ -94,7 +96,7 @@ async function withFileStates(
     }
     scopes.push({ ...scope, plugins });
   }
-  return { scopes, diagnostics: report.diagnostics };
+  return { ...report, scopes };
 }
 
 /** What a succeeded command did to a plugin, for the applied host block. */
@@ -135,12 +137,7 @@ export function claudeLines(report: ClaudeReport, mode: "applied" | "planned"): 
         ),
       );
     }
-    // The add of a marketplace Claude already lists is a no-op re-registration, not pending work.
-    const planned = scope.commands.filter(
-      (command) =>
-        command.status === "not run" &&
-        !(scope.marketplaceKnown && command.op === "marketplace add"),
-    );
+    const planned = pendingCommands(scope);
     if (mode === "planned" && planned.length > 0) {
       lines.push(colors.dim("  would run"));
       for (const command of planned) lines.push(`    ${command.command}`);
@@ -148,6 +145,17 @@ export function claudeLines(report: ClaudeReport, mode: "applied" | "planned"): 
   }
   lines.push(...renameLines(report.renames ?? []));
   return lines;
+}
+
+/**
+ * The commands apply still has to run for a scope. The add of a marketplace Claude already lists
+ * is a no-op re-registration, not pending work.
+ */
+export function pendingCommands(scope: ClaudeScopeStatus): ClaudeScopeStatus["commands"] {
+  return scope.commands.filter(
+    (command) =>
+      command.status === "not run" && !(scope.marketplaceKnown && command.op === "marketplace add"),
+  );
 }
 
 function claudeHost(roots: readonly ClaudeRootPlan[], cwd: string) {

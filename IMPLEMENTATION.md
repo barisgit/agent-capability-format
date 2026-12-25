@@ -3013,12 +3013,16 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   every component omitted), `partial` when a component is omitted or changes
   behavior, else `yes`.
 - `caplet check [--target …] [--frozen]` — validate without writing. Exits
-  1 when emitted outputs are stale, 2 on validation errors or an `error`
+  1 when emitted outputs are stale or Claude plugin commands are pending
+  (`previewClaude`, as `status` reports them, in the `claude` field of
+  `--json`), 2 on validation errors or an `error`
   the plan reports (including missing or stale lock entries, and a locked
   snapshot that is missing or unusable, `acf.lock.snapshot-missing`), and 3 with
   `--frozen` when the lockfile is stale. With no pending writes, edited stale
   artifacts left for manual cleanup keep exit 0 but report `manual-cleanup`
-  instead of `clean` in JSON and a warning summary in human output.
+  instead of `clean` in JSON and a warning summary in human output. The `claude`
+  CLI is started only when the plan has a Claude plugin root; when it is
+  missing, only the files are judged.
 - `caplet doctor` — checks git availability, `.agents/` readability, the
   target registry, and lockfiles; each check reports pass/warn/fail.
 - `caplet completion <bash|zsh|fish>` — print shell completions, or an envelope
@@ -3038,7 +3042,7 @@ For a preview of what `apply` would change on disk, use
 | Code | Meaning                                                                       |
 | ---- | ----------------------------------------------------------------------------- |
 | 0    | Success, no `error` diagnostics.                                               |
-| 1    | `check` found stale emitted outputs, or the user declined a confirmation.     |
+| 1    | `check` found stale outputs or pending Claude plugin commands, or the user declined a confirmation.     |
 | 2    | `error` diagnostics (validation, IO, fetch) or bad CLI input.                 |
 | 3    | `--frozen` and the lockfile is stale (`apply`, `check`).                      |
 | 4    | `lossy` diagnostics with `--strict` (`check` reports this as 2).              |

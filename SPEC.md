@@ -2885,7 +2885,11 @@ reports `manifest` and `created`; `completion` reports `shell` and `script`.
 
 `caplet check` MUST NOT report clean or exit 0 when an error diagnostic is
 present: it exits 2 for invalid input, including lock errors, or 3 for stale
-locks under `--frozen`. Stale emitted outputs exit 1. Preserved edited stale
+locks under `--frozen`. Stale emitted outputs exit 1, and so do Claude plugin
+commands `caplet apply` still has to run (a registration, update or uninstall),
+which `--json` lists under `claude`. `check` therefore reads host state through
+the `claude` CLI, only when a Claude plugin is involved; without the CLI it
+judges the files alone. Preserved edited stale
 artifacts that need manual cleanup keep exit 0 in the absence of errors, but
 MUST be reported as needing cleanup rather than clean. Malformed lock JSON or
 schema reports `acf.lock.invalid`; an unreadable lock (including a directory at

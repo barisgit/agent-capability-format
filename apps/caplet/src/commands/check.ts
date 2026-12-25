@@ -13,7 +13,10 @@ import {
   snapshotMissingDiagnostics,
 } from "@caplet/installer";
 import { type ArgsDef, defineCommand } from "citty";
+import { claudeJson, printClaude } from "../internal/apply-flow.js";
 import { readCwd, readScope } from "../internal/args.js";
+import { previewedDiffs } from "../internal/claude-gates.js";
+import { type ClaudeReport, pendingCommands, previewClaude } from "../internal/claude-host-flow.js";
 import { runCommandSafely } from "../internal/command.js";
 import { buildEmitPlan } from "../internal/emit-plan.js";
 import { printJson, readJson } from "../internal/json.js";
@@ -35,7 +38,8 @@ export const checkCommand = defineCommand({
 });
 
 /**
- * Validates the manifests and capabilities, then reports whether the outputs are stale (exit 1),
+ * Validates the manifests and capabilities, then reports whether the outputs or Claude's plugin
+ * registrations are stale (exit 1),
  * the lock is stale under `--frozen` (exit 3) or anything is invalid (exit 2).
  */
 async function checkScopes(args: Record<string, unknown>): Promise<void> {
@@ -46,13 +50,20 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
   const json = readJson(args);
   const out = reporter(args);
   let reported = [...diagnostics, ...lockDiagnostics];
-  const finish = (code: 0 | 1 | 2 | 3, result: string, pending: number, message: string) => {
+  const finish = (
+    code: 0 | 1 | 2 | 3,
+    result: string,
+    pending: number,
+    message: string,
+    claude?: ClaudeReport,
+  ) => {
     if (json) {
       printJson("check", code === 0, reported, {
         result,
         pending,
         capabilities: capabilityCount,
         scopes: scopeRoots.map((scopeRoot) => scopeRoot.scope),
+        ...claudeJson(claude),
       });
     } else {
       printDiagnostics(reported, args);
@@ -81,13 +92,30 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
     finish(2, "invalid", 0, "Validation failed");
     return;
   }
-  const pending = plan.diffs.length;
-  if (pending > 0) {
+  // Reads Claude's plugin state only when the plan has a Claude plugin root. Without the CLI
+  // there is no host to compare with, and check judges the files alone.
+  const preview = await previewClaude(plan);
+  const claude = preview?.cliMissing === true ? undefined : preview;
+  reported = [...plan.diagnostics, ...(claude?.diagnostics ?? [])];
+  const hostInvalid = exitCodeForDiagnostics(reported, args);
+  if (hostInvalid !== 0) {
+    finish(2, "invalid", 0, "Validation failed", claude);
+    return;
+  }
+  const pending = previewedDiffs(plan, claude).length;
+  const commands = claude?.scopes.flatMap(pendingCommands).length ?? 0;
+  if (pending > 0 || commands > 0) {
+    const parts = [
+      ...(pending > 0 ? [`${pending} ${pending === 1 ? "file" : "files"}`] : []),
+      ...(commands > 0 ? [`${commands} Claude ${commands === 1 ? "command" : "commands"}`] : []),
+    ];
+    if (!json) printClaude(out, claude, "planned");
     finish(
       1,
       "stale",
       pending,
-      `Outputs are stale - ${pending} ${pending === 1 ? "file" : "files"} pending. Run caplet apply.`,
+      `Outputs are stale - ${parts.join(" and ")} pending. Run caplet apply.`,
+      claude,
     );
     return;
   }
@@ -102,6 +130,7 @@ async function checkScopes(args: Record<string, unknown>): Promise<void> {
     residue
       ? "No pending output changes; manual cleanup remains (see drift warnings)"
       : "Validation passed",
+    claude,
   );
   if (!json) {
     out.details([

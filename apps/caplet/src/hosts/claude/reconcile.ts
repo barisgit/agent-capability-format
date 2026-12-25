@@ -99,7 +99,12 @@ export type ClaudeScopeReport = {
 };
 
 /** Host outcome of every desired scope, with the diagnostics of the run. */
-export type ClaudeHostReport = { scopes: ClaudeScopeReport[]; diagnostics: Diagnostic[] };
+export type ClaudeHostReport = {
+  scopes: ClaudeScopeReport[];
+  diagnostics: Diagnostic[];
+  /** The CLI did not start, so the report assumes a host instead of describing one. */
+  cliMissing?: true;
+};
 
 /** A host state read; a failure names the list command that failed. */
 type ClaudeStateRead =
@@ -500,7 +505,11 @@ async function notRun(
   } else if (commands.length > 0 && options.preview !== true) {
     diagnostics.push(cliUnavailableDiagnostic(failure, commands, "updated"));
   }
-  return { scopes, diagnostics: [...diagnostics, ...scopeDiagnostics] };
+  return {
+    scopes,
+    diagnostics: [...diagnostics, ...scopeDiagnostics],
+    ...(failure.kind === "unavailable" ? { cliMissing: true } : {}),
+  };
 }
 
 /**
