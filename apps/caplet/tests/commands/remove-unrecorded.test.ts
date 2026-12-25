@@ -96,6 +96,10 @@ test("a removal held back on a target outside the defaults names the command tha
   const removed = await run("remove", "alpha-cap");
   expect(removed.exitCode).toBe(2);
   expect(removed.stderr).toContain("caplet apply -t cursor");
+  expect(removed.stdout + removed.stderr).not.toContain("Removed alpha-cap (");
+  expect(removed.stdout).toContain(
+    "Removed alpha-cap from capabilities.yml (project scope), but output of alpha-cap is still in place in .cursor/mcp.json",
+  );
 
   await writeText(config, written);
   expect((await run("apply", "-t", "cursor", "--yes")).exitCode).toBe(0);
@@ -109,6 +113,16 @@ test("an edited file kept on a target outside the defaults names the command too
   const removed = await run("remove", "alpha-cap");
   expect(removed.stderr).toContain("acf.apply.drift");
   expect(removed.stderr).toContain("caplet apply -t cursor");
+});
+
+test("remove --json lists the files a held back removal leaves in place", async () => {
+  const { scope, run } = await installed("claude", "cursor");
+  const config = path.join(scope.cwd, ".cursor", "mcp.json");
+  await writeText(config, "{ bad");
+  const removed = JSON.parse((await run("remove", "alpha-cap", "--json")).stdout);
+  expect(removed).toMatchObject({ ok: false, removed: ["alpha-cap"], remaining: [config] });
+  const complete = JSON.parse((await run("remove", "beta-cap", "-t", "claude", "--json")).stdout);
+  expect(complete).toMatchObject({ ok: true, removed: ["beta-cap"], remaining: [] });
 });
 
 test("remove says that applying replaces an edited region without a record", async () => {

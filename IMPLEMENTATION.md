@@ -2956,7 +2956,10 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
   (`apps/caplet/src/internal/removal.ts`): an output the user edited stays and
   is reported as drift, other capabilities' pending changes stay pending, and
   the Claude host step uninstalls their plugins and updates or retires the
-  marketplace before the plugin files go. Without the `claude` CLI the plugin
+  marketplace before the plugin files go. When the sidecars still record
+  output of a removed capability afterwards, the report says it was removed
+  from `capabilities.yml` with output still in place and names the files
+  (`remaining` in `--json`). Without the `claude` CLI the plugin
   files stay and `acf.claude.cli-unavailable` lists the commands; the next
   apply retries. For an entry selecting several capabilities, it retains
   sibling selectors and removes the source entry only when none remain. A legacy

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { type Diagnostic, readCapletConfig, targetIds } from "@caplet/core";
 import { type ArgsDef, defineCommand } from "citty";
@@ -10,7 +11,8 @@ import { printJson, readJson } from "../internal/json.js";
 import { removeManifestEntries } from "../internal/manifest.js";
 import { refuseMissingManifests } from "../internal/missing-manifest.js";
 import { exitCodeForDiagnostics, printDiagnostics, reporter } from "../internal/output.js";
-import { planRemoval, removalRoots } from "../internal/removal.js";
+import { displayPath } from "../internal/plan-view.js";
+import { planRemoval, type RemovalRoot, removalRoots } from "../internal/removal.js";
 import { inferScope, resolveScopeRoots } from "../internal/scopes.js";
 import { specToCittyArgs } from "../internal/spec.js";
 import { requestedTargets } from "../internal/target-selection.js";
@@ -82,9 +84,11 @@ async function removeCapabilities(args: Record<string, unknown>): Promise<void> 
     ),
   ];
   const exitCode = exitCodeForDiagnostics(diagnostics, args);
+  const remaining = await remainingOutput(roots, names);
   if (json) {
     printJson("remove", exitCode === 0, diagnostics, {
       removed: names,
+      remaining: remaining.files,
       scope,
       applied: appliedCounts(applied),
       ...claudeJson(applied.claude),
@@ -92,12 +96,34 @@ async function removeCapabilities(args: Record<string, unknown>): Promise<void> 
   } else {
     const out = reporter(args);
     const { files } = appliedCounts(applied);
-    out.done(`Removed ${names.join(", ")} (${scope} scope)`);
+    if (remaining.files.length === 0) out.done(`Removed ${names.join(", ")} (${scope} scope)`);
+    else {
+      out.warn(
+        `Removed ${names.join(", ")} from capabilities.yml (${scope} scope), but output of ${remaining.names.join(", ")} is still in place in ${remaining.files.map(displayPath).join(", ")}`,
+      );
+    }
     out.details([["Managed", `${files} managed ${files === 1 ? "file" : "files"} cleaned`]]);
     printClaude(out, applied.claude, "applied");
     printDiagnostics(diagnostics, args);
   }
   if (exitCode !== 0) process.exitCode = exitCode;
+}
+
+/** The files at `roots` caplet still records for `names` after a removal, and whose they are. */
+async function remainingOutput(
+  roots: readonly RemovalRoot[],
+  names: readonly string[],
+): Promise<{ names: string[]; files: string[] }> {
+  const left = { names: new Set<string>(), files: new Set<string>() };
+  for (const { installRoot } of roots) {
+    for (const entry of (await readSidecar(sidecarPath(installRoot))).managed) {
+      const file = path.resolve(installRoot, entry.path);
+      if (!names.includes(entry.capability) || !existsSync(file)) continue;
+      left.names.add(entry.capability);
+      left.files.add(file);
+    }
+  }
+  return { names: [...left.names], files: [...left.files].sort() };
 }
 
 /** The capability names given to `caplet remove`, each once; at least one is required. */
