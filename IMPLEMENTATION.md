@@ -1018,10 +1018,14 @@ recorded `hash`: the user edited it, so the plan keeps the file and the
 entry and reports `acf.apply.drift` until the content is deleted or
 restored (retired loose Claude output is released instead, §4.9).
 A shared file caplet cannot edit safely is reported once as
-`acf.apply.uneditable`; `buildEmitPlan` drops every planned change to its
-regions, whichever capability reported it, and the sweep and `caplet remove`
-keep its entries (`uneditableManagedFiles` in
-`apps/caplet/src/apply/sidecar.ts`).
+`acf.apply.uneditable`. An MCP file is judged for every server declared for
+the target before a conflict, a refusal or `enabled: false` leaves one out
+(`withholdConflictingMcpServers`), and for every recorded entry
+(`uneditableManagedFiles` in `apps/caplet/src/apply/sidecar.ts`).
+`buildEmitPlan` drops every planned change to the file's regions, whichever
+capability, target or scope reported it, and the sweep and `caplet remove`
+keep its entries. Files are matched by `physicalPath`, so a link to such a
+file is left alone too.
 A canonical-root entry this run does not plan is kept only while its capability
 and facet still apply to a reader of that root in the target registry that the
 run did not plan (`unplannedReaderFacets`), so `--target claude` or narrowed

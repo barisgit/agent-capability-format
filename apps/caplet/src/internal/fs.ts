@@ -1,4 +1,6 @@
+import { realpathSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
+import path from "node:path";
 import { isErrno, type ReadOnlyFs } from "@caplet/core";
 
 /** The disk as a {@link ReadOnlyFs}: a missing path or a directory reads as `null`. */
@@ -17,6 +19,15 @@ export function diskReadOnlyFs(): ReadOnlyFs {
       }
     },
   };
+}
+
+/** Where `filePath` lies once every link is followed; the absolute path when it does not exist. */
+export function physicalPath(filePath: string): string {
+  try {
+    return realpathSync(filePath);
+  } catch {
+    return path.resolve(filePath);
+  }
 }
 
 /** The UTF-8 text of `filePath`, or `null` when it does not exist; other errors throw. */

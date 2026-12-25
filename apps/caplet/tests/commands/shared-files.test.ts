@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { cleanup, makeScope, readText, runCaplet, type TestScope, writeText } from "../helpers";
 
@@ -222,6 +223,61 @@ test("a repeated key of one capability's server keeps every capability off the f
   expect(await recorded(".cursor", "mcp.json")).toEqual(["alpha-cap"]);
 });
 
+for (const [state, field] of [
+  ["disabled", "enabled: false"],
+  ["refused", "cwd: ./"],
+] as const) {
+  test(`a repeated key of a ${state} server freezes the file for every other server`, async () => {
+    const file = path.join(scope.cwd, ".cursor", "mcp.json");
+    await setTargets("cursor");
+    await setSources("alpha");
+    const server = (name: string) => `  - name: ${name}\n    transport: stdio\n    command: node\n`;
+    await writeText(
+      path.join(scope.sourceRoot, "alpha", "mcp", "mcp.yml"),
+      `servers:\n${server("a")}    ${field}\n${server("b")}`,
+    );
+    const text =
+      '{"mcpServers":{"a":{"command":"false"},"a":{"command":"true"},"b":{"command":"mine","args":["user data"]}}}';
+    await writeText(file, text);
+
+    for (const command of ["apply", "check"]) {
+      await expectUneditable(file, 'the key "a" appears twice', command);
+      expect(await readText(file)).toBe(text);
+    }
+  });
+}
+
+test("a link to a file caplet cannot edit is left alone too", async () => {
+  const file = path.join(scope.home, ".cursor", "mcp.json");
+  const link = path.join(scope.cwd, ".cursor", "mcp.json");
+  await setTargets("cursor");
+  await setSources("beta");
+  const alpha = `path:${path.join(scope.sourceRoot, "alpha")}`;
+  await writeText(
+    path.join(scope.home, ".agents", "capabilities.yml"),
+    `acf: 1\ncapabilities:\n  - source: ${alpha}\n`,
+  );
+  const both = (...args: string[]) => runCaplet(scope, [...args, "--cwd", scope.cwd]);
+  await writeText(file, "{}\n");
+  await mkdir(path.dirname(link), { recursive: true });
+  await symlink(file, link);
+  expect((await both("apply", "--yes")).exitCode).toBe(0);
+  const text = (await readText(file)).replace('"alpha-server"', '"alpha-server": {}, $&');
+  await writeText(file, text);
+
+  // Beta's own entry is fine; only the user scope's record names the repeated key.
+  const mcp = path.join(scope.sourceRoot, "beta", "mcp", "mcp.yml");
+  await writeText(mcp, (await readText(mcp)).replace("server.js", "new.js"));
+  for (const source of ["beta", undefined]) {
+    await setSources(...(source === undefined ? [] : [source]));
+    const result = await both("update", "--yes");
+    expect(result.stderr.match(/acf\.apply\.uneditable/g)).toHaveLength(1);
+    expect(result.exitCode).toBe(2);
+    expect(await readText(file)).toBe(text);
+    expect(await recorded(".cursor", "mcp.json")).toEqual(["beta-cap"]);
+  }
+});
+
 test("a Codex table is caplet's own however its header spells the name", async () => {
   const config = path.join(scope.cwd, ".codex", "config.toml");
   await setTargets("codex");
@@ -243,4 +299,30 @@ test("a Codex table is caplet's own however its header spells the name", async (
   await expectUneditable(config, "not valid TOML", "remove", "alpha-cap");
   expect(await readText(config)).toBe(unreadable);
   expect(await recorded(".codex", "config.toml")).toEqual(["alpha-cap"]);
+});
+
+test("remove leaves a file alone that another target's record shows is uneditable", async () => {
+  const file = path.join(scope.cwd, ".cursor", "mcp.json");
+  const link = path.join(scope.cwd, ".pi", "mcp.json");
+  await setTargets("cursor", "pi");
+  await setSources("alpha", "beta");
+  for (const [source, target] of [
+    ["alpha", "cursor"],
+    ["beta", "pi"],
+  ] as const) {
+    const mcp = path.join(scope.sourceRoot, source, "mcp", "mcp.yml");
+    await writeText(mcp, `${await readText(mcp)}    only: [${target}]\n`);
+  }
+  await writeText(file, "{}\n");
+  await mkdir(path.dirname(link), { recursive: true });
+  await symlink(file, link);
+  expect((await run("apply")).exitCode).toBe(0);
+  const text = (await readText(file)).replace('"alpha-server"', '"alpha-server": {}, $&');
+  expect(text).toContain("beta-server");
+  await writeText(file, text);
+
+  await expectUneditable(file, 'the key "alpha-server" appears twice', "remove", "beta-cap");
+
+  expect(await readText(file)).toBe(text);
+  expect(await recorded(".pi", "mcp.json")).toEqual(["beta-cap"]);
 });

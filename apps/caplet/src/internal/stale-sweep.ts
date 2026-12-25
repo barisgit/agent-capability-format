@@ -24,6 +24,7 @@ import {
   sidecarPath,
 } from "../apply/sidecar.js";
 import type { ClaudeRootPlan } from "./claude-marketplace.js";
+import { physicalPath } from "./fs.js";
 import { displayPath } from "./plan-view.js";
 import {
   effectiveRefusal,
@@ -62,7 +63,7 @@ export type SweepInput = {
   keptOutput: ReadonlySet<string>;
   /** What a refusal removes of a blocked capability's earlier output, by the same key. */
   refusedOutput: ReadonlyMap<string, RefusedOutput>;
-  /** Absolute paths of the files caplet cannot edit; their entries stay as recorded. */
+  /** `physicalPath`s of the files caplet cannot edit; their entries stay as recorded. */
   uneditable: ReadonlySet<string>;
   /** Claude install roots of the plan, which decide whether a removal is a migration. */
   claudeRoots: readonly ClaudeRootPlan[];
@@ -230,7 +231,10 @@ function sweepEntry(
 ): void {
   const { root, desired, input, result } = sweep;
   const { installRoot, context } = root;
-  if (ownsRegions(entry.owns) && input.uneditable.has(path.resolve(installRoot, entry.path))) {
+  if (
+    ownsRegions(entry.owns) &&
+    input.uneditable.has(physicalPath(path.resolve(installRoot, entry.path)))
+  ) {
     const refused = sweep.refusals.get(entry.capability);
     if (refused?.whole) sweep.removals.wholeRemoval(entry.capability, refused, undefined);
     return;

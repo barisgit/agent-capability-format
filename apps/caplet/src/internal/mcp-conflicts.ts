@@ -1,9 +1,11 @@
 import {
   mcpConfigConflict,
   mcpPathFor,
+  mcpServerOwnership,
   mcpServerPointer,
   readJsonObject,
   regionEditProblem,
+  uneditableFile,
 } from "@caplet/adapters/common";
 import {
   type AcfCapability,
@@ -37,7 +39,11 @@ export type McpConflictContext = {
  * and is withheld too; the Codex adapter detects that case itself from its markers.
  * Only capabilities written into the target's shared MCP file take part: a Claude plugin keeps
  * its servers in its own `.mcp.json` under a plugin-scoped name, and a target with no MCP file
- * at the scope writes none. `capabilities` are already narrowed to `target`.
+ * at the scope writes none.
+ *
+ * Whether caplet can edit the file is decided here for all their servers, before a conflict, a
+ * refusal or `enabled: false` leaves one out: `acf.apply.uneditable` keeps every planned change
+ * off the file. `capabilities` are already narrowed to `target`.
  */
 export async function withholdConflictingMcpServers(
   capabilities: readonly AcfCapability[],
@@ -58,11 +64,17 @@ export async function withholdConflictingMcpServers(
     }
   }
   if (declaredBy.size === 0) return { capabilities: [...capabilities], diagnostics: [] };
-  const userDefined =
-    target === "codex"
-      ? () => false
-      : await userDefinedServers(file, [...declaredBy.keys()], context);
   const diagnostics: Diagnostic[] = [];
+  const text = await context.fs.readText(file);
+  const problem = regionEditProblem(
+    text,
+    [...declaredBy.keys()].map((name) => mcpServerOwnership(target, name)),
+  );
+  if (problem !== null) diagnostics.push(uneditableFile(file, problem, target));
+  const userDefined =
+    target === "codex" || problem !== null
+      ? () => false
+      : await userDefinedServers(file, text, context);
   const kept = capabilities.map((capability) => {
     const mcp = capability.mcp;
     if (mcp === undefined || !shared.includes(capability)) return capability;
@@ -84,22 +96,12 @@ export async function withholdConflictingMcpServers(
   return { capabilities: kept, diagnostics };
 }
 
-/**
- * Whether the JSON MCP file defines one of the servers `names` without a sidecar entry of the
- * install root owning it. A file caplet cannot edit defines nothing here; the adapter reports it.
- */
+/** Whether the JSON MCP file holds a server without a sidecar entry of the install root owning it. */
 async function userDefinedServers(
   file: string,
-  names: readonly string[],
+  text: string | null,
   context: McpConflictContext,
 ): Promise<(name: string) => boolean> {
-  const text = await context.fs.readText(file);
-  const pointers = names.map((name) => mcpServerPointer(context.target, name));
-  const problem = regionEditProblem(
-    text,
-    pointers.map((pointer) => ({ kind: "json-pointer", pointer })),
-  );
-  if (problem !== null) return () => false;
   const config = readJsonObject(text);
   const relative = relativeSidecarPath(context.installRoot, file);
   const owns = (await readSidecar(sidecarPath(context.installRoot))).managed

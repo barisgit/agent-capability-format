@@ -3135,7 +3135,9 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
 - A shared host file whose owned regions cannot be located without guessing
   MUST be left as it is: planning reports `acf.apply.uneditable` (`error`)
   once for the file with the reason and position, writes and removes nothing
-  in it for any capability, and keeps its sidecar entries. Other files and
+  in it for any capability, server or link that leads to it, and keeps its
+  sidecar entries. Servers caplet does not write, such as disabled or refused
+  ones, count in deciding this. Other files and
   targets, `add` included, continue, and the command exits 2. This holds for
   a JSON file that does not parse (comments and trailing commas are not
   supported), whose root or a value on the way to an owned entry is not an

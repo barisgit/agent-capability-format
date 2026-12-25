@@ -230,7 +230,7 @@ export async function emitMcp(
   const before = await fs.readText(file);
   const problem = regionEditProblem(
     before,
-    entries.map(({ name }) => serverOwnership(target, name)),
+    entries.map(({ name }) => mcpServerOwnership(target, name)),
   );
   if (problem !== null) {
     report.diagnostics.push(uneditableFile(file, problem, target));
@@ -240,7 +240,7 @@ export async function emitMcp(
   let after = before ?? "";
   const owns: AcfOwnership[] = [];
   for (const { name, entry } of entries) {
-    const own = serverOwnership(target, name);
+    const own = mcpServerOwnership(target, name);
     if (own.kind === "marker") {
       // A second [mcp_servers.<name>] table, or one inside an inline mcp_servers value, makes
       // config.toml invalid; the user's own definition wins and the server is not written.
@@ -261,7 +261,7 @@ export async function emitMcp(
 }
 
 /** The region of the target's MCP file that holds server `name`. */
-function serverOwnership(
+export function mcpServerOwnership(
   target: TargetId,
   name: string,
 ): Extract<AcfOwnership, { kind: "marker" | "json-pointer" }> {

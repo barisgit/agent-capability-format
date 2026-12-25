@@ -51,7 +51,7 @@ import {
   planRefusedClaudePlugin,
 } from "./claude-retention.js";
 import { emissionSources } from "./emission-sources.js";
-import { diskReadOnlyFs } from "./fs.js";
+import { diskReadOnlyFs, physicalPath } from "./fs.js";
 import { addManagementNotices } from "./managed-notices.js";
 import { withholdConflictingMcpServers } from "./mcp-conflicts.js";
 import { displayPath } from "./plan-view.js";
@@ -186,25 +186,26 @@ export async function buildEmitPlan(
 /**
  * What planning collected without any change to a file caplet cannot edit safely: one capability's
  * writer may see nothing wrong where another's regions are the problem. Each such file is reported
- * once, however many writers and drift checks met it.
+ * once, however many writers and drift checks met it and whichever links lead to it.
  */
 function withoutUneditableFiles(state: PlanState): {
   diagnostics: Diagnostic[];
   desiredDiffs: EmittedDiff[];
-  /** Absolute paths of the files. */
+  /** {@link physicalPath}s of the files. */
   uneditable: ReadonlySet<string>;
 } {
   const uneditable = new Set<string>();
   const diagnostics = state.diagnostics.filter((diagnostic) => {
     if (diagnostic.code !== UNEDITABLE_FILE_CODE || diagnostic.path === undefined) return true;
-    const file = path.resolve(diagnostic.path);
+    const file = physicalPath(diagnostic.path);
     if (uneditable.has(file)) return false;
     uneditable.add(file);
     return true;
   });
   const desiredDiffs = state.desiredDiffs.filter(
     ({ diff, installRoot }) =>
-      !ownsRegions(diff.owns) || !uneditable.has(resolveDiffPath(installRoot, diff.path)),
+      !ownsRegions(diff.owns) ||
+      !uneditable.has(physicalPath(resolveDiffPath(installRoot, diff.path))),
   );
   return { diagnostics, desiredDiffs, uneditable };
 }

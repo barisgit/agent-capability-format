@@ -4,6 +4,7 @@
  * so pending changes of other capabilities stay pending.
  */
 import { existsSync } from "node:fs";
+import path from "node:path";
 import type {
   AcfManagedSidecar,
   CapletConfig,
@@ -12,10 +13,10 @@ import type {
   TargetId,
 } from "@caplet/core";
 import type { OutputBoundary } from "../apply/containment.js";
-import { readSidecar, sidecarPath, uneditableManagedFiles } from "../apply/sidecar.js";
+import { ownsRegions, readSidecar, sidecarPath, uneditableManagedFiles } from "../apply/sidecar.js";
 import { gateClaudeChanges } from "./claude-gates.js";
 import { planClaudeMarketplaces, sidecarPlugins } from "./claude-marketplace.js";
-import { diskReadOnlyFs } from "./fs.js";
+import { diskReadOnlyFs, physicalPath } from "./fs.js";
 import { addManagementNotices } from "./managed-notices.js";
 import {
   type ApplicablePlan,
@@ -88,19 +89,16 @@ export async function planRemoval(input: {
   const staleEntries: StaleSidecarEntry[] = [];
   const staleByRoot = new Map<string, Set<string>>();
   const rootContexts = new Map<string, RootContext>();
+  const uneditable = uneditableFiles(input.roots, sidecars);
   for (const root of input.roots) {
     rootContexts.set(root.installRoot, root.context);
     const sidecar = sidecars.get(root.installRoot);
     if (sidecar === undefined) continue;
-    const { destination, targetId } = root.context;
-    const uneditable = uneditableManagedFiles(
-      sidecar,
-      root.installRoot,
-      destination === "native" ? targetId : undefined,
-    );
     for (const entry of sidecar.managed) {
       if (!removing.has(entry.capability)) continue;
-      const problem = uneditable.get(entry.path);
+      const problem = ownsRegions(entry.owns)
+        ? uneditable.get(physicalPath(path.resolve(root.installRoot, entry.path)))
+        : undefined;
       if (problem !== undefined) {
         if (!diagnostics.includes(problem)) diagnostics.push(problem);
         continue;
@@ -144,6 +142,23 @@ export async function planRemoval(input: {
     staleEntries,
     diagnostics,
   };
+}
+
+/** The report of every file under `roots` caplet cannot edit, by its {@link physicalPath}. */
+function uneditableFiles(
+  roots: readonly RemovalRoot[],
+  sidecars: ReadonlyMap<string, AcfManagedSidecar>,
+): Map<string, Diagnostic> {
+  const files = new Map<string, Diagnostic>();
+  for (const { installRoot, context } of roots) {
+    const sidecar = sidecars.get(installRoot);
+    if (sidecar === undefined) continue;
+    const target = context.destination === "native" ? context.targetId : undefined;
+    for (const [file, problem] of uneditableManagedFiles(sidecar, installRoot, target)) {
+      files.set(physicalPath(path.resolve(installRoot, file)), problem);
+    }
+  }
+  return files;
 }
 
 /**
