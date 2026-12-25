@@ -33,8 +33,12 @@ import { isInsideOrEqual } from "../apply/containment.js";
 import {
   detectDrift,
   diskDriftFs,
+  type ManagedEntry,
+  ownershipKey,
   ownsRegions,
   readSidecar,
+  relativeSidecarPath,
+  SIDECAR_FILENAME,
   sidecarPath,
   uneditableManagedFiles,
 } from "../apply/sidecar.js";
@@ -50,6 +54,7 @@ import { emissionSources } from "./emission-sources.js";
 import { diskReadOnlyFs } from "./fs.js";
 import { addManagementNotices } from "./managed-notices.js";
 import { withholdConflictingMcpServers } from "./mcp-conflicts.js";
+import { displayPath } from "./plan-view.js";
 import { type PlanOverrides, plannedCapabilities } from "./planned-capabilities.js";
 import { type RefusedOutput, recordRefusedOutput } from "./refused-output.js";
 import { resolveScopeRoots } from "./scopes.js";
@@ -204,7 +209,10 @@ function withoutUneditableFiles(state: PlanState): {
   return { diagnostics, desiredDiffs, uneditable };
 }
 
-/** Marks conflicts and keeps identical unowned files in the plan so apply records adoption. */
+/**
+ * Marks conflicts, and keeps in the plan what apply must record although no byte changes:
+ * identical unowned files, and regions between caplet's own markers whose record was lost.
+ */
 async function checkPlannedOwnership(
   desiredWithNotices: EmittedDiff[],
   diagnostics: Diagnostic[],
@@ -229,8 +237,40 @@ async function checkPlannedOwnership(
     diagnostics.push(...ownership.diagnostics);
     if (ownership.diagnostics.length > 0) item.conflict = true;
     if (item.conflict || ownership.adoptions.size > 0) ownershipChanges.add(item);
+    const unrecorded = fileDiffChanged(item.diff) ? [] : unrecordedMarkers(item, sidecar.managed);
+    if (unrecorded.length > 0) {
+      ownershipChanges.add(item);
+      diagnostics.push(unrecordedDiagnostic(item, unrecorded));
+    }
   }
   return ownershipChanges;
+}
+
+/** The marked regions `item` writes that no sidecar entry records at its path. */
+function unrecordedMarkers(item: EmittedDiff, managed: readonly ManagedEntry[]): string[] {
+  if (item.diff.after === null) return [];
+  const file = relativeSidecarPath(
+    item.installRoot,
+    resolveDiffPath(item.installRoot, item.diff.path),
+  );
+  const recorded = new Set(
+    managed.filter((entry) => entry.path === file).flatMap((entry) => entry.owns.map(ownershipKey)),
+  );
+  return item.diff.owns.flatMap((own) =>
+    own.kind === "marker" && !recorded.has(ownershipKey(own)) ? [own.name] : [],
+  );
+}
+
+/** `acf.apply.unrecorded`: why a file whose content is already right is still pending. */
+function unrecordedDiagnostic(item: EmittedDiff, regions: readonly string[]): Diagnostic {
+  return {
+    severity: "warn",
+    code: "acf.apply.unrecorded",
+    message: `${regions.join(", ")} in ${displayPath(item.diff.path)} is up to date, but caplet lost its ownership record (${SIDECAR_FILENAME}); caplet apply records it again without changing the file`,
+    path: item.diff.path,
+    capability: { name: item.capabilityName },
+    targetId: item.targetId,
+  };
 }
 
 /**

@@ -1021,8 +1021,12 @@ A shared file caplet cannot edit safely is reported once as
 regions, whichever capability reported it, and the sweep and `caplet remove`
 keep its entries (`uneditableManagedFiles` in
 `apps/caplet/src/apply/sidecar.ts`).
-Canonical-root entries are kept while their capability and facet exist and
-the facet was not planned into that root. Before writing,
+A canonical-root entry this run does not plan is kept only while its capability
+and facet still apply to a reader of that root in the target registry that the
+run did not plan (`unplannedReaderFacets`), so `--target claude` or narrowed
+default targets leave other hosts' skills alone. A marker region whose bytes are
+already as planned but that no sidecar entry records stays in the plan with
+`acf.apply.unrecorded`, so apply records it. Before writing,
 each install root is checked against its output boundary (the root, a
 target's native skills root, and its MCP file), and so are the root's sidecar
 and `ACF-MANAGED.md`; an escape through a symlinked parent or a symlinked file
@@ -2486,6 +2490,7 @@ acf.lock.unsupported-version
 acf.emit.drift                               # managed region changed on disk since the last apply; reported by plan (info)
 acf.apply.drift                              # owned content changed since planning, or a stale removal the user edited; skipped (warn)
 acf.apply.outside-root                       # write would escape the output root (error)
+acf.apply.unrecorded                         # up-to-date marker region without a sidecar entry; apply records it (warn)
 acf.apply.unowned                            # unowned file or capability directory differs from desired content (error)
 acf.apply.uneditable                         # shared host file caplet cannot edit safely (invalid JSON, a non-object or repeated key on the way, an unpaired Markdown marker); left as it is while the rest applies (error)
 acf.remove.snapshot-kept                     # remove left a snapshot directory no lock entry records (warn)

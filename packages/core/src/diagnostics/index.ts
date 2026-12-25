@@ -102,6 +102,7 @@ export const ACF_DIAGNOSTIC_CODES = [
   "acf.emit.managed-notice-reserved-path",
   "acf.emit.managed-notice-destination-collision",
   "acf.apply.drift",
+  "acf.apply.unrecorded",
   "acf.apply.unowned",
   "acf.apply.uneditable",
   "acf.apply.outside-root",

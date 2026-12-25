@@ -3079,7 +3079,10 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
   move or delete the path, or restore the missing ownership record from backup.
   If a failed add rolls back its declaration and snapshots, it MUST also revert
   ownership it recorded, so previously unowned adopted files remain unowned.
-  Shared native configuration retains region-level ownership.
+  Shared native configuration retains region-level ownership. A region between
+  caplet's own markers proves its ownership: when no sidecar entry records it
+  and its content is already as desired, the plan MUST keep it pending
+  (`acf.apply.unrecorded`, a warning) and apply MUST record it again.
   Ownership is either whole-file or
   a structural pointer (JSON pointer, YAML pointer, TOML pointer, or a
   named region marker).
