@@ -6,6 +6,7 @@ import {
   extractMarkedBlock,
   instructionMarkerName,
   layoutFor,
+  markedRegionNames,
   mcpPathFor,
   mcpServerOwnership,
   regionEditProblem,
@@ -36,14 +37,17 @@ import { readTextIfExists } from "./fs.js";
 import { displayPath } from "./plan-view.js";
 import { scopeOutputRoots } from "./workflow.js";
 
-/** A region of a shared host file named as a removed capability's, without a sidecar entry. */
+/** A region of a shared host file caplet marked, or named as a removed capability's, unrecorded. */
 type UnrecordedRegion = {
-  capability: string;
+  /** The removed capability it belongs to; absent when no current capability has it. */
+  capability?: string;
   targetId: TargetId;
   file: string;
   own: RegionOwnership;
-  /** Whether caplet can read the file's regions; its text only mentions the name otherwise. */
-  editable: boolean;
+  /** Its content; null when caplet cannot read the file's regions or it is a JSON entry. */
+  block: string | null;
+  /** Why caplet cannot read the file's regions; null when it can. */
+  problem: string | null;
 };
 
 type RegionOwnership = Extract<AcfOwnership, { kind: "marker" | "json-pointer" }>;
@@ -51,9 +55,10 @@ type RegionOwnership = Extract<AcfOwnership, { kind: "marker" | "json-pointer" }
 /**
  * Refuses removing `names` while a marked region of theirs has no sidecar entry and `caplet apply`
  * would record it. Returns an `acf.apply.unrecorded` warning for each region the removal leaves
- * behind instead: a JSON entry, whose owner caplet cannot tell, or a marked region apply no longer
- * plans. Every target counts, whatever `--target` says, because the manifest entry goes for all.
- * The plan is built only for a target where a marked region was found.
+ * behind instead: a JSON entry, whose owner caplet cannot tell, a marked region apply no longer
+ * plans, or one of no current capability, such as a server renamed since. Every target counts,
+ * whatever `--target` says, because the manifest entry goes for all. The plan is built only for a
+ * target where a marked region was found.
  */
 export async function checkUnrecordedRegions(
   root: ScopeRoot,
@@ -62,105 +67,149 @@ export async function checkUnrecordedRegions(
   cwd: string,
 ): Promise<Diagnostic[]> {
   const { capabilities } = await resolveScopeCapabilities(root);
-  const removing = capabilities.filter((item) => names.includes(item.manifest.name));
   const left: Diagnostic[] = [];
-  const refused: UnrecordedRegion[] = [];
+  const refused: RefusedRegion[] = [];
   for (const { installRoot, context } of scopeOutputRoots(root, targetIds, config, cwd)) {
     if (context.destination !== "native") continue;
     const { targetId } = context;
-    const regions = await unrecordedRegions(removing, targetId, installRoot, root, config);
-    const recordable = regions.some((region) => region.own.kind === "marker" && region.editable)
-      ? await plannedRegions(targetId, root, cwd)
-      : new Set<string>();
+    const regions = await unrecordedRegions(
+      capabilities,
+      names,
+      targetId,
+      installRoot,
+      root,
+      config,
+    );
+    const planned = regions.some((region) => region.block !== null && region.capability)
+      ? await plannedBlocks(targetId, root, cwd)
+      : new Map<string, string | null>();
     for (const region of regions) {
-      const recovers = !region.editable || recordable.has(regionKey(region.file, region.own));
-      if (region.own.kind === "marker" && recovers) refused.push(region);
-      else left.push(leftBehind(region));
+      const block = planned.get(regionKey(region.file, region.own));
+      const recovers = region.problem !== null || block !== undefined;
+      if (region.capability !== undefined && region.own.kind === "marker" && recovers) {
+        refused.push({ ...region, edited: region.problem === null && block !== region.block });
+      } else left.push(leftBehind(region));
     }
   }
   if (refused.length > 0) {
-    const regions = refused.map((item) => `${regionName(item.own)} in ${displayPath(item.file)}`);
-    const targets = [...new Set(refused.map((item) => item.targetId))].join(",");
     throw validationError(
-      `refusing to remove ${names.join(", ")}: caplet lost its ownership record (${SIDECAR_FILENAME}) of ${regions.join(", ")}, so the removal would leave it active. Run \`caplet apply --scope ${root.scope} -t ${targets}\` to record it again, then retry`,
+      `refusing to remove ${names.join(", ")}: caplet lost its ownership record (${SIDECAR_FILENAME}) of ${regionList(refused)}, so the removal would leave it active. ${recovery(refused, root)}`,
       "acf.apply.unrecorded",
     );
   }
   return left;
 }
 
-/** The regions `capabilities` could have at one install root that exist without a record. */
+/** A region that stops the removal; `edited` when it is not what apply would write. */
+type RefusedRegion = UnrecordedRegion & { edited: boolean };
+
+/** What the user does before retrying; a file caplet cannot read hides the state of its regions. */
+function recovery(refused: readonly RefusedRegion[], root: ScopeRoot): string {
+  const unreadable = refused.find((region) => region.problem !== null);
+  if (unreadable !== undefined) {
+    return `caplet cannot edit ${displayPath(unreadable.file)}: ${unreadable.problem}. Fix the file, then retry`;
+  }
+  const targets = [...new Set(refused.map((region) => region.targetId))].join(",");
+  const command = `\`caplet apply --scope ${root.scope} -t ${targets}\``;
+  const edited = refused.filter((region) => region.edited);
+  if (edited.length === 0) return `Run ${command} to record it again, then retry`;
+  return `${regionList(edited)} differs from what caplet would write: it was edited, or an update is not applied yet. Either run ${command}, which replaces the edits, or delete the block and its markers by hand, then retry`;
+}
+
+function regionList(regions: readonly UnrecordedRegion[]): string {
+  return regions.map((item) => `${regionName(item.own)} in ${displayPath(item.file)}`).join(", ");
+}
+
+/**
+ * The regions at one install root without a record: those of the capabilities named `removing`,
+ * and the marked ones that belong to none of `capabilities`.
+ */
 async function unrecordedRegions(
   capabilities: readonly AcfCapability[],
+  removing: readonly string[],
   targetId: TargetId,
   installRoot: string,
   root: ScopeRoot,
   config: CapletConfig,
 ): Promise<UnrecordedRegion[]> {
   const carrier = config.targets?.[targetId]?.carrier;
-  const instructionFile = layoutFor(targetId, installRoot, root.scope).alwaysInstructionFile;
-  const mcpFile = mcpPathFor(targetId, installRoot, root.scope);
   const { managed } = await readSidecar(sidecarPath(installRoot));
   const found: UnrecordedRegion[] = [];
-  for (const capability of capabilities) {
-    if (capabilityCarrier(capability, targetId, carrier) !== "loose") continue;
-    const name = capability.manifest.name;
-    const candidates: Array<[string | undefined, RegionOwnership[]]> = [
-      [
-        instructionFile,
-        capability.instructions.map((item) => ({
+  const files: Array<[string | undefined, (capability: AcfCapability) => RegionOwnership[]]> = [
+    [
+      layoutFor(targetId, installRoot, root.scope).alwaysInstructionFile,
+      ({ manifest, instructions }) =>
+        instructions.map((item) => ({
           kind: "marker",
-          name: instructionMarkerName(name, item.name),
+          name: instructionMarkerName(manifest.name, item.name),
         })),
-      ],
-      [
-        mcpFile,
-        (capability.mcp?.servers ?? []).map((server) => mcpServerOwnership(targetId, server.name)),
-      ],
-    ];
-    for (const [file, owns] of candidates) {
-      if (file === undefined || owns.length === 0) continue;
-      const text = await readTextIfExists(file);
-      if (text === null || text.trim() === "") continue;
-      const relative = relativeSidecarPath(installRoot, file);
-      const recorded = new Set(
-        managed
-          .filter((entry) => entry.path === relative)
-          .flatMap((entry) => entry.owns.map(ownershipKey)),
-      );
-      const editable = regionEditProblem(text, owns) === null;
-      for (const own of owns) {
-        if (recorded.has(ownershipKey(own))) continue;
-        const present = editable ? holdsRegion(text, own) : text.includes(regionName(own));
-        if (present) found.push({ capability: name, targetId, file, own, editable });
+    ],
+    [
+      mcpPathFor(targetId, installRoot, root.scope),
+      ({ mcp }) => (mcp?.servers ?? []).map((server) => mcpServerOwnership(targetId, server.name)),
+    ],
+  ];
+  for (const [file, ownsOf] of files) {
+    if (file === undefined) continue;
+    const text = await readTextIfExists(file);
+    if (text === null || text.trim() === "") continue;
+    const relative = relativeSidecarPath(installRoot, file);
+    const recorded = new Set(
+      managed
+        .filter((entry) => entry.path === relative)
+        .flatMap((entry) => entry.owns.map(ownershipKey)),
+    );
+    const marked = markedRegionNames(text, file.endsWith(".toml") ? "toml" : "markdown");
+    const collect = (owns: readonly RegionOwnership[], capability?: string) => {
+      const unrecorded = owns.filter((own) => !recorded.has(ownershipKey(own)));
+      const problem = regionEditProblem(text, unrecorded);
+      for (const own of unrecorded) {
+        const block =
+          own.kind === "marker" && problem === null ? extractMarkedBlock(text, own.name) : null;
+        const present =
+          own.kind === "marker"
+            ? block !== null || (problem !== null && marked.includes(own.name))
+            : problem === null
+              ? hasJsonPointer(JSON.parse(text), own.pointer)
+              : text.includes(regionName(own));
+        if (!present) continue;
+        const owner = capability === undefined ? {} : { capability };
+        found.push({ ...owner, targetId, file, own, block, problem });
       }
+    };
+    for (const capability of capabilities) {
+      const { name } = capability.manifest;
+      if (!removing.includes(name)) continue;
+      if (capabilityCarrier(capability, targetId, carrier) !== "loose") continue;
+      collect(ownsOf(capability), name);
     }
+    const current = new Set(capabilities.flatMap(ownsOf).map(ownershipKey));
+    collect(
+      marked
+        .map((name): RegionOwnership => ({ kind: "marker", name }))
+        .filter((own) => !current.has(ownershipKey(own))),
+    );
   }
   return found;
 }
 
-function holdsRegion(text: string, own: RegionOwnership): boolean {
-  return own.kind === "marker"
-    ? extractMarkedBlock(text, own.name) !== null
-    : hasJsonPointer(JSON.parse(text), own.pointer);
-}
-
-/** The {@link regionKey}s an apply of `targetId` alone would write and record. */
-async function plannedRegions(
+/** The blocks an apply of `targetId` alone would write and record, by {@link regionKey}. */
+async function plannedBlocks(
   targetId: TargetId,
   root: ScopeRoot,
   cwd: string,
-): Promise<ReadonlySet<string>> {
+): Promise<ReadonlyMap<string, string | null>> {
   const plan = await buildEmitPlan({ cwd, scope: root.scope, target: targetId });
-  return new Set(
-    plan.diffs
-      .filter((item) => item.conflict !== true && item.diff.after !== null)
-      .flatMap((item) =>
-        item.diff.owns.map((own) =>
-          regionKey(resolveDiffPath(item.installRoot, item.diff.path), own),
-        ),
-      ),
-  );
+  const blocks = new Map<string, string | null>();
+  for (const { conflict, diff, installRoot } of plan.diffs) {
+    if (conflict === true || typeof diff.after !== "string") continue;
+    for (const own of diff.owns) {
+      if (own.kind !== "marker") continue;
+      const key = regionKey(resolveDiffPath(installRoot, diff.path), own);
+      blocks.set(key, extractMarkedBlock(diff.after, own.name));
+    }
+  }
+  return blocks;
 }
 
 function regionKey(file: string, own: AcfOwnership): string {
@@ -175,12 +224,16 @@ function regionName(own: RegionOwnership): string {
 }
 
 function leftBehind({ capability, targetId, file, own }: UnrecordedRegion): Diagnostic {
+  const why =
+    capability === undefined
+      ? `it is between caplet's markers, but caplet has no record (${SIDECAR_FILENAME}) of it and no installed capability has it. Delete the block there if you no longer want it`
+      : `caplet has no record (${SIDECAR_FILENAME}) of writing it for ${capability}. Delete it there if it is not yours`;
   return {
     severity: "warn",
     code: "acf.apply.unrecorded",
-    message: `left ${regionName(own)} in ${displayPath(file)}: caplet has no record (${SIDECAR_FILENAME}) of writing it for ${capability}. Delete it there if it is not yours`,
+    message: `left ${regionName(own)} in ${displayPath(file)}: ${why}`,
     path: file,
-    capability: { name: capability },
+    ...(capability === undefined ? {} : { capability: { name: capability } }),
     targetId,
   };
 }

@@ -3108,7 +3108,11 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
   and its content is already as desired, the plan MUST keep it pending
   (`acf.apply.unrecorded`, a warning) and apply MUST record it again. Removing
   a capability while apply would still record such a region of it MUST be
-  refused before anything changes, naming that apply. Ownership is either
+  refused before anything changes, naming that apply. When the region differs
+  from what apply would write, the refusal MUST say that apply replaces the
+  edits and that deleting the region by hand is the alternative. A region
+  between caplet's markers that no entry records and no current capability has
+  MUST be reported by a removal and left in place. Ownership is either
   whole-file or a structural pointer (JSON pointer, YAML pointer, TOML pointer, or a
   named region marker).
 - The emit driver MUST record ownership in a per-install-root sidecar

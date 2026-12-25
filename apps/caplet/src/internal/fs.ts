@@ -30,9 +30,12 @@ export function physicalPath(filePath: string): string {
   }
 }
 
-/** The UTF-8 text of `filePath`, or `null` when it does not exist; other errors throw. */
+/**
+ * The UTF-8 text of `filePath`, or `null` when it does not exist, also because a parent is a
+ * regular file; other errors throw.
+ */
 export async function readTextIfExists(filePath: string): Promise<string | null> {
-  return await nullOn(readFile(filePath, "utf8"), "ENOENT");
+  return await nullOn(readFile(filePath, "utf8"), "ENOENT", "ENOTDIR");
 }
 
 /** The bytes of `filePath`, or `null` when it does not exist; other errors throw. */

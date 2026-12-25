@@ -69,6 +69,21 @@ export function markerProblem(text: string): string | null {
   return `line ${line}, \`${markerLine(kind, name)}\`, has no matching ${missing} marker; restore the line \`${markerLine(missing, name)}\` ${where} the block`;
 }
 
+/**
+ * The names of the regions with a marker line in `text`, each once, in the syntax of Codex
+ * `config.toml` or of Markdown. It also reads text caplet cannot edit, so a named region may lack
+ * a partner marker or its table.
+ */
+export function markedRegionNames(text: string, syntax: "toml" | "markdown"): string[] {
+  const names =
+    syntax === "markdown"
+      ? markersIn(text).map((marker) => marker.name)
+      : [...text.matchAll(/^# acf:(?:begin|end) (.+)(?=\r?$)/gm)].map(
+          (match) => match[1] as string,
+        );
+  return [...new Set(names)].filter((name) => isTomlRegionName(name) === (syntax === "toml"));
+}
+
 function lineBreakAt(text: string, index: number): number {
   if (text.startsWith("\r\n", index)) return 2;
   return text.startsWith("\n", index) ? 1 : 0;

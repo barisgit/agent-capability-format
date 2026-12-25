@@ -1036,8 +1036,11 @@ already as planned but that no sidecar entry records stays in the plan with
 `acf.apply.unrecorded`, so apply records it. `caplet remove` deletes only what
 sidecars record, so it first looks for the removed capabilities' regions without
 a record on every target (`internal/unrecorded-regions.ts`): a marker region
-apply would record refuses the removal (exit 2) and names that apply; a JSON
-entry, or a region apply no longer plans, stays with a warning. Before writing,
+apply would record refuses the removal (exit 2) and names that apply, or, when
+its content differs from the planned block, says that apply replaces the edits
+and that deleting it by hand is the other way; a JSON entry, a region apply no
+longer plans, or a marked region of no current capability (a server renamed
+since) stays with a warning. Before writing,
 each install root is checked against its output boundary (the root, a
 target's native skills root, and its MCP file), and so are the root's sidecar
 and `ACF-MANAGED.md`; an escape through a symlinked parent or a symlinked file

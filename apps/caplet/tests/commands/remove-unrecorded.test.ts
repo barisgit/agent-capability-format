@@ -110,3 +110,70 @@ test("an edited file kept on a target outside the defaults names the command too
   expect(removed.stderr).toContain("acf.apply.drift");
   expect(removed.stderr).toContain("caplet apply -t cursor");
 });
+
+test("remove says that applying replaces an edited region without a record", async () => {
+  const { scope, run } = await installed("codex", "codex");
+  const config = path.join(scope.cwd, ".codex", "config.toml");
+  const edited = (await readText(config)).replace("server.js", "mine.js");
+  expect(edited).toContain("mine.js");
+  await writeText(config, edited);
+  await rm(path.join(scope.cwd, ".codex", ".acf-managed.json"));
+  const refused = await run("remove", "alpha-cap");
+  expect(refused.exitCode).toBe(2);
+  expect(refused.stderr).toContain("it was edited");
+  expect(refused.stderr).toContain("replaces the edits");
+  expect(refused.stderr).toContain("by hand");
+  expect(await readText(config)).toBe(edited);
+
+  const block =
+    /# acf:begin mcp_servers\.alpha-server\n[\s\S]*?# acf:end mcp_servers\.alpha-server\n/;
+  await writeText(config, edited.replace(block, ""));
+  expect((await run("remove", "alpha-cap")).exitCode).toBe(0);
+});
+
+test("remove warns about a marked region of no current capability", async () => {
+  const { scope, run } = await installed("codex", "codex");
+  const config = path.join(scope.cwd, ".codex", "config.toml");
+  await rm(path.join(scope.cwd, ".codex", ".acf-managed.json"));
+  const mcp = path.join(scope.sourceRoot, "alpha", "mcp", "mcp.yml");
+  await writeText(mcp, (await readText(mcp)).replace("alpha-server", "renamed"));
+  expect((await run("update", "--no-apply")).exitCode).toBe(0);
+  const removed = await run("remove", "alpha-cap", "--json");
+  expect(removed.exitCode).toBe(0);
+  const warnings = JSON.parse(removed.stdout).diagnostics;
+  // beta-server lost its record too, but its capability is installed and apply records it.
+  expect(warnings).toEqual([
+    expect.objectContaining({
+      severity: "warn",
+      code: "acf.apply.unrecorded",
+      targetId: "codex",
+      path: config,
+      message: expect.stringContaining("mcp_servers.alpha-server"),
+    }),
+  ]);
+  expect(await readText(config)).toContain("alpha-server");
+});
+
+test("text that only mentions a region does not stop remove", async () => {
+  const { scope, run } = await installed("cursor", "cursor");
+  await writeText(
+    path.join(scope.cwd, ".codex", "config.toml"),
+    "# mcp_servers.alpha-server \ufffd\n",
+  );
+  await writeText(
+    path.join(scope.cwd, ".claude", "CLAUDE.md"),
+    "About alpha-cap.always\n<!-- acf:begin other.block -->\n",
+  );
+  const removed = await run("remove", "alpha-cap");
+  expect(removed.stderr).not.toContain("alpha-cap.always");
+  expect(removed.stderr).not.toContain("mcp_servers.alpha-server");
+  expect(removed.exitCode).toBe(0);
+});
+
+test("remove ignores a regular file where a target's directory would be", async () => {
+  const { scope, run } = await installed("cursor", "cursor");
+  await writeText(path.join(scope.cwd, ".codex"), "not a directory\n");
+  const removed = await run("remove", "alpha-cap");
+  expect(removed.stderr).toBe("");
+  expect(removed.exitCode).toBe(0);
+});
