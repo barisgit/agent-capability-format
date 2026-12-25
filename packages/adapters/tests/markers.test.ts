@@ -5,37 +5,37 @@ const a = '[mcp_servers.a]\ncommand = "a"';
 const b = '[mcp_servers.b]\ncommand = "b"';
 
 test("removing a region takes the blank line that separated it", () => {
-  const both = replaceMarkedBlock(replaceMarkedBlock("", "a", a, "hash"), "b", b, "hash");
-  const onlyB = replaceMarkedBlock("", "b", b, "hash");
-  const onlyA = replaceMarkedBlock("", "a", a, "hash");
+  const both = replaceMarkedBlock(replaceMarkedBlock("", "mcp_servers.a", a), "mcp_servers.b", b);
+  const onlyB = replaceMarkedBlock("", "mcp_servers.b", b);
+  const onlyA = replaceMarkedBlock("", "mcp_servers.a", a);
 
-  expect(removeMarkedBlock(both, "a")).toBe(onlyB);
-  expect(removeMarkedBlock(both, "b")).toBe(onlyA);
-  expect(removeMarkedBlock(onlyA, "a")).toBe("");
+  expect(removeMarkedBlock(both, "mcp_servers.a")).toBe(onlyB);
+  expect(removeMarkedBlock(both, "mcp_servers.b")).toBe(onlyA);
+  expect(removeMarkedBlock(onlyA, "mcp_servers.a")).toBe("");
 });
 
 test("removing a region between user text keeps one blank line between them", () => {
-  const text = replaceMarkedBlock('model = "x"\n', "a", a, "hash").concat("\n[profile]\n");
+  const text = replaceMarkedBlock('model = "x"\n', "mcp_servers.a", a).concat("\n[profile]\n");
 
-  expect(removeMarkedBlock(text, "a")).toBe('model = "x"\n\n[profile]\n');
+  expect(removeMarkedBlock(text, "mcp_servers.a")).toBe('model = "x"\n\n[profile]\n');
 });
 
 const foobar = '[mcp_servers.foobar]\ncommand = "foobar"';
 const foo = '[mcp_servers.foo]\ncommand = "foo"';
 
 test("a region name never matches a longer name it prefixes", () => {
-  const onlyFoobar = replaceMarkedBlock("", "mcp_servers.foobar", foobar, "hash");
+  const onlyFoobar = replaceMarkedBlock("", "mcp_servers.foobar", foobar);
 
   expect(extractMarkedBlock(onlyFoobar, "mcp_servers.foo")).toBeNull();
   expect(removeMarkedBlock(onlyFoobar, "mcp_servers.foo")).toBe(onlyFoobar);
-  expect(replaceMarkedBlock(onlyFoobar, "mcp_servers.foo", foo, "hash")).toBe(
+  expect(replaceMarkedBlock(onlyFoobar, "mcp_servers.foo", foo)).toBe(
     `${onlyFoobar}\n# acf:begin mcp_servers.foo\n${foo}\n# acf:end mcp_servers.foo\n`,
   );
 });
 
 test("a region after a region whose name it prefixes is found by its own markers", () => {
-  const onlyFoobar = replaceMarkedBlock("", "mcp_servers.foobar", foobar, "hash");
-  const both = replaceMarkedBlock(onlyFoobar, "mcp_servers.foo", foo, "hash");
+  const onlyFoobar = replaceMarkedBlock("", "mcp_servers.foobar", foobar);
+  const both = replaceMarkedBlock(onlyFoobar, "mcp_servers.foo", foo);
 
   expect(extractMarkedBlock(both, "mcp_servers.foo")).toBe(foo);
   expect(extractMarkedBlock(both, "mcp_servers.foobar")).toBe(foobar);

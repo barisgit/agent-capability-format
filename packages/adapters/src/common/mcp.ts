@@ -239,7 +239,7 @@ export async function emitMcp(
         continue;
       }
       const table = renderTomlTable(["mcp_servers", server.name], rendered.entry);
-      after = replaceMarkedBlock(after, name, table, "hash");
+      after = replaceMarkedBlock(after, name, table);
       owns.push({ kind: "marker", name });
     } else {
       const pointer = mcpServerPointer(target, server.name);

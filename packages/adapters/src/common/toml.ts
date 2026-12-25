@@ -54,47 +54,115 @@ function presentEntries(record: Record<string, unknown>): [string, unknown][] {
  * Whether TOML `text` already defines the table `tablePath`: a `[tablePath]` header or one below
  * it, a dotted key that lands inside it, or a value at `tablePath` or one of its ancestors (an
  * inline table such as `mcp_servers = { ... }` cannot be extended by a later header). Appending
- * a `[tablePath]` table to such a document would make it invalid TOML.
- *
- * Line-based: it understands comments, bare, quoted and dotted keys, table and array-of-tables
- * headers, and skips multi-line strings and the continuation lines of multi-line values. A
- * malformed line is ignored, so callers err toward reporting a definition only when one is
- * spelled out.
+ * a `[tablePath]` table to such a document would make it invalid TOML. A malformed line is
+ * ignored, so a definition counts only when one is spelled out.
  */
 export function tomlDefinesTable(text: string, tablePath: readonly string[]): boolean {
   let current: readonly string[] = [];
-  let openString: string | undefined;
-  for (const line of text.split(/\r?\n/)) {
-    if (openString !== undefined) {
-      if (line.includes(openString)) openString = undefined;
+  for (const item of tomlItems(text)) {
+    if (item.path === undefined) continue;
+    if (item.kind === "table") {
+      current = item.path;
+      if (startsWithPath(item.path, tablePath)) return true;
+      if (item.array && startsWithPath(tablePath, item.path)) return true;
       continue;
     }
-    const trimmed = line.trim();
-    if (trimmed.startsWith("[")) {
-      const header = parseHeader(trimmed);
-      if (header === undefined) continue;
-      current = header.path;
-      if (startsWithPath(header.path, tablePath)) return true;
-      if (header.array && startsWithPath(tablePath, header.path)) return true;
-      continue;
-    }
-    const equals = indexOutsideQuotes(trimmed, "=");
-    if (equals === -1) continue;
-    const key = parseKeyPath(trimmed.slice(0, equals));
-    if (key === undefined) continue;
-    const full = [...current, ...key];
+    const full = [...current, ...item.path];
     if (startsWithPath(full, tablePath) || startsWithPath(tablePath, full)) return true;
-    const value = trimmed.slice(equals + 1).trim();
-    for (const quote of ['"""', "'''"]) {
-      if (value.startsWith(quote) && !value.slice(quote.length).includes(quote)) {
-        openString = quote;
-      }
-    }
   }
   return false;
 }
 
-function startsWithPath(path: readonly string[], prefix: readonly string[]): boolean {
+/**
+ * One comment line, table header or `key = value` entry of a TOML document, from the start of its
+ * first line through the line break of its last. `path` is the header's or entry's key as written,
+ * undefined for a comment or a malformed line.
+ */
+export type TomlItem = {
+  kind: "comment" | "table" | "entry";
+  start: number;
+  end: number;
+  path?: readonly string[] | undefined;
+  /** Set on an `[[array.of.tables]]` header. */
+  array?: boolean;
+};
+
+/** The items of TOML `text` in order; only blank lines lie between them. */
+export function tomlItems(text: string): TomlItem[] {
+  const items: TomlItem[] = [];
+  let start = 0;
+  while (start < text.length) {
+    const lineEnd = endOfLine(text, start);
+    const line = text.slice(start, lineEnd);
+    const trimmed = line.trim();
+    let end = lineEnd;
+    if (trimmed.startsWith("#")) items.push({ kind: "comment", start, end });
+    else if (trimmed.startsWith("[")) {
+      items.push({ kind: "table", start, end, ...parseHeader(trimmed) });
+    } else if (trimmed !== "") {
+      const equals = indexOutsideQuotes(line, "=");
+      if (equals !== -1) end = endOfLine(text, endOfValue(text, start + equals + 1));
+      const path = equals === -1 ? undefined : parseKeyPath(line.slice(0, equals));
+      items.push({ kind: "entry", start, end, path });
+    }
+    start = end;
+  }
+  return items;
+}
+
+/** The index after the line break that ends the line holding `index`. */
+function endOfLine(text: string, index: number): number {
+  const lineBreak = text.indexOf("\n", index);
+  return lineBreak === -1 ? text.length : lineBreak + 1;
+}
+
+/**
+ * An index on the last line of the value starting at `from`, which spans lines inside brackets and
+ * multi-line strings. An unterminated value ends on its first line, so it never swallows the rest
+ * of the document.
+ */
+function endOfValue(text: string, from: number): number {
+  let depth = 0;
+  let index = from;
+  while (index < text.length) {
+    const char = text[index] as string;
+    if (char === "\n" && depth === 0) return index;
+    if (char === "#") {
+      index = endOfLine(text, index) - 1;
+      if (text[index] !== "\n") break;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      const close = endOfString(text, index, char);
+      if (close === -1) return from;
+      index = close;
+      continue;
+    }
+    if (char === "[" || char === "{") depth += 1;
+    if (char === "]" || char === "}") depth -= 1;
+    index += 1;
+  }
+  return depth > 0 ? from : index;
+}
+
+/** The index after the string opening at `start`, or -1 when it does not end. */
+function endOfString(text: string, start: number, quote: string): number {
+  const multiline = text.startsWith(quote.repeat(3), start);
+  const close = multiline ? quote.repeat(3) : quote;
+  for (let index = start + close.length; index < text.length; index += 1) {
+    if (quote === '"' && text[index] === "\\") index += 1;
+    else if (!multiline && text[index] === "\n") return -1;
+    else if (text.startsWith(close, index)) {
+      let end = index + close.length;
+      // A multi-line string may end with up to two quotes of its own before the closing three.
+      for (let extra = 0; multiline && extra < 2 && text[end] === quote; extra += 1) end += 1;
+      return end;
+    }
+  }
+  return -1;
+}
+
+export function startsWithPath(path: readonly string[], prefix: readonly string[]): boolean {
   return prefix.length <= path.length && prefix.every((segment, index) => path[index] === segment);
 }
 

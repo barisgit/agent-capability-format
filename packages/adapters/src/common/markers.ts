@@ -1,43 +1,35 @@
 /**
- * Named, caplet-owned text regions inside files shared with the user. A region is delimited by
- * begin/end marker comments in the host file's comment syntax: HTML comments in Markdown, hash
- * comments in TOML. A marker is a whole line; the same text inside a longer line is not one. Readers accept either syntax; writers keep the syntax a region already
- * uses and otherwise use the one requested.
+ * Named, caplet-owned text regions inside files shared with the user, between begin and end marker
+ * comments. A marker is a whole line; the same text inside a longer line is not one. A region
+ * named `mcp_servers.<server>` lives in Codex `config.toml` (`toml-region.ts`); any other name is
+ * a region of a Markdown file between HTML comments, which is all caplet's from marker to marker.
  */
-
-/** Comment syntax of a marked region. */
-export type MarkerSyntax = "html" | "hash";
-
-const markerSyntaxes: readonly MarkerSyntax[] = ["html", "hash"];
-
-/** Body of the region `name` in `text`, without its markers, or null when absent. */
-export function extractMarkedBlock(text: string, name: string): string | null {
-  const found = locate(text, name);
-  if (found === null) return null;
-  const body = text.slice(found.start + found.begin.length, found.finish);
-  return trimOneLeadingNewline(body).replace(/\n$/, "");
-}
-
-/** The marker syntax `text` uses for region `name`, or undefined when it has none. */
-export function markerSyntaxOf(text: string, name: string): MarkerSyntax | undefined {
-  return locate(text, name)?.syntax;
-}
+import {
+  extractTomlRegion,
+  isTomlRegionName,
+  removeTomlRegion,
+  replaceTomlRegion,
+} from "./toml-region.js";
 
 /**
- * Replaces the region `name` in `text` with `body`, appending the region when absent. An
- * existing region keeps its syntax; a new one uses `syntax` (default HTML comments).
+ * Body of the region `name` in `text`, without its markers, or null when absent. In TOML only the
+ * server's own tables.
  */
-export function replaceMarkedBlock(
-  text: string,
-  name: string,
-  body: string,
-  syntax: MarkerSyntax = "html",
-): string {
+export function extractMarkedBlock(text: string, name: string): string | null {
+  if (isTomlRegionName(name)) return extractTomlRegion(text, name);
   const found = locate(text, name);
-  const { begin, end } = markerLines(name, found?.syntax ?? syntax);
-  const block = `${begin}\n${body.trimEnd()}\n${end}`;
+  if (found === null) return null;
+  const body = text.slice(found.bodyStart, found.bodyEnd);
+  return body.replace(/^\n/, "").replace(/\n$/, "");
+}
+
+/** Replaces the region `name` in `text` with `body`, appending the region when absent. */
+export function replaceMarkedBlock(text: string, name: string, body: string): string {
+  if (isTomlRegionName(name)) return replaceTomlRegion(text, name, body);
+  const found = locate(text, name);
+  const block = `${markerLine("begin", name)}\n${body.trimEnd()}\n${markerLine("end", name)}`;
   if (found === null) return appendBlock(text, block);
-  return `${text.slice(0, found.start)}${block}${text.slice(found.finish + found.end.length)}`;
+  return `${text.slice(0, found.start)}${block}${text.slice(found.end)}`;
 }
 
 /**
@@ -46,10 +38,10 @@ export function replaceMarkedBlock(
  * instead. Returns `text` when the region is absent.
  */
 export function removeMarkedBlock(text: string, name: string): string {
+  if (isTomlRegionName(name)) return removeTomlRegion(text, name);
   const found = locate(text, name);
   if (found === null) return text;
-  let start = found.start;
-  let end = found.finish + found.end.length;
+  let { start, end } = found;
   end += lineBreakAt(text, end);
   const before = text.slice(0, start);
   if (before.endsWith("\r\n\r\n")) start -= 2;
@@ -63,45 +55,36 @@ function lineBreakAt(text: string, index: number): number {
   return text.startsWith("\n", index) ? 1 : 0;
 }
 
-type Located = { syntax: MarkerSyntax; begin: string; end: string; start: number; finish: number };
+/** A Markdown marker line; `end` excludes its line break. */
+type Marker = { kind: "begin" | "end"; name: string; start: number; end: number };
+
+function markersIn(text: string): Marker[] {
+  return [...text.matchAll(/^<!-- acf:(begin|end) (.+) -->(?=\r?$)/gm)].map((match) => ({
+    kind: match[1] as Marker["kind"],
+    name: match[2] as string,
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+}
+
+/** The first region `name`; `start` and `end` span its markers. */
+type Located = { start: number; bodyStart: number; bodyEnd: number; end: number };
 
 function locate(text: string, name: string): Located | null {
-  for (const syntax of markerSyntaxes) {
-    const { begin, end } = markerLines(name, syntax);
-    const start = indexOfLine(text, begin, 0);
-    if (start === -1) continue;
-    const finish = indexOfLine(text, end, start + begin.length);
-    if (finish === -1) continue;
-    return { syntax, begin, end, start, finish };
-  }
-  return null;
+  const markers = markersIn(text).filter((marker) => marker.name === name);
+  const first = markers.findIndex((marker) => marker.kind === "begin");
+  const begin = markers[first];
+  const end = markers.slice(first + 1).find((marker) => marker.kind === "end");
+  if (begin === undefined || end === undefined) return null;
+  return { start: begin.start, bodyStart: begin.end, bodyEnd: end.start, end: end.end };
 }
 
-/**
- * The index of the first whole line from `from` on that is exactly `line`, or -1. Matching whole
- * lines keeps a region name from matching a longer name it prefixes (`mcp_servers.foo` inside
- * `# acf:begin mcp_servers.foobar`) and marker text quoted inside a line from counting.
- */
-function indexOfLine(text: string, line: string, from: number): number {
-  for (let index = text.indexOf(line, from); index !== -1; index = text.indexOf(line, index + 1)) {
-    const after = index + line.length;
-    const startsLine = index === 0 || text[index - 1] === "\n";
-    if (startsLine && (after === text.length || lineBreakAt(text, after) > 0)) return index;
-  }
-  return -1;
-}
-
-function markerLines(name: string, syntax: MarkerSyntax): { begin: string; end: string } {
-  if (syntax === "hash") return { begin: `# acf:begin ${name}`, end: `# acf:end ${name}` };
-  return { begin: `<!-- acf:begin ${name} -->`, end: `<!-- acf:end ${name} -->` };
+function markerLine(kind: Marker["kind"], name: string): string {
+  return `<!-- acf:${kind} ${name} -->`;
 }
 
 function appendBlock(text: string, block: string): string {
   if (text.length === 0) return `${block}\n`;
   const separator = text.endsWith("\n") ? "\n" : "\n\n";
   return `${text}${separator}${block}\n`;
-}
-
-function trimOneLeadingNewline(value: string): string {
-  return value.startsWith("\n") ? value.slice(1) : value;
 }

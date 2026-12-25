@@ -3034,7 +3034,12 @@ are reported `lossy` (`acf.adapter.trigger-unsupported`) because trigger
 
 On loose carriers caplet owns each server entry, not the file: JSON
 entries by JSON pointer, Codex tables by a `# acf:begin`/`# acf:end` marker
-region per server, each marker a whole line. A plugin's `.mcp.json` is a whole file of the package,
+region per server, each marker a whole line. Inside a Codex region caplet
+owns only the table `[mcp_servers.<name>]` and its sub-tables: Codex writes
+new tables before the end marker, or deletes the marker with a neighbouring
+table, so caplet MUST read the region's extent from the TOML structure, keep
+every other table and comment in it byte for byte (it MAY move them out of
+the region), and MUST NOT report them as drift. A plugin's `.mcp.json` is a whole file of the package,
 and package-level `targets.claude.native.mcpServers` go into its
 `plugin.json` (§13a.4.1). Claude reads user-scope MCP servers only from
 `~/.claude.json`, a state file Claude rewrites, so the loose Claude carrier
