@@ -3102,9 +3102,10 @@ definition is normative in `IMPLEMENTATION.md` §4.2):
   Shared native configuration retains region-level ownership. A region between
   caplet's own markers proves its ownership: when no sidecar entry records it
   and its content is already as desired, the plan MUST keep it pending
-  (`acf.apply.unrecorded`, a warning) and apply MUST record it again.
-  Ownership is either whole-file or
-  a structural pointer (JSON pointer, YAML pointer, TOML pointer, or a
+  (`acf.apply.unrecorded`, a warning) and apply MUST record it again. Removing
+  a capability while apply would still record such a region of it MUST be
+  refused before anything changes, naming that apply. Ownership is either
+  whole-file or a structural pointer (JSON pointer, YAML pointer, TOML pointer, or a
   named region marker).
 - The emit driver MUST record ownership in a per-install-root sidecar
   named `.acf-managed.json` (canonical shape in `IMPLEMENTATION.md`

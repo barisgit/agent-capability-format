@@ -14,6 +14,7 @@ import { planRemoval, removalRoots } from "../internal/removal.js";
 import { inferScope, resolveScopeRoots } from "../internal/scopes.js";
 import { specToCittyArgs } from "../internal/spec.js";
 import { requestedTargets } from "../internal/target-selection.js";
+import { checkUnrecordedRegions } from "../internal/unrecorded-regions.js";
 
 export const removeCommand = defineCommand({
   meta: { name: "remove", description: "remove a capability and its managed output" },
@@ -63,10 +64,12 @@ async function removeCapabilities(args: Record<string, unknown>): Promise<void> 
       "acf.apply.outside-root",
     );
   }
+  const unrecorded = await checkUnrecordedRegions(root, names, config, resolvedCwd);
   const plan = await planRemoval({ cwd: resolvedCwd, roots, names });
   const { keptSnapshots } = await removeManifestEntries(root, names);
   const applied = await applyEmitPlan(plan);
   const diagnostics: Diagnostic[] = [
+    ...unrecorded,
     ...plan.diagnostics,
     ...applied.diagnostics,
     ...keptSnapshots.map(

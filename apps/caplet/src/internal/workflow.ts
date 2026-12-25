@@ -327,7 +327,7 @@ function keptDriftedDiagnostic(item: EmittedDiff): Diagnostic {
   return {
     severity: "warn",
     code: "acf.apply.drift",
-    message: `kept ${what}: ${item.capabilityName} no longer writes it, but it was edited after caplet wrote it. ${regions.length === 0 ? "Delete the file" : "Remove it"} to finish the removal`,
+    message: `kept ${what}: ${item.capabilityName} no longer writes it, but it was edited after caplet wrote it. ${regions.length === 0 ? "Delete the file" : "Remove it"} and run caplet apply${item.destination === "native" ? ` -t ${item.targetId}` : ""} to finish the removal`,
     path: file,
     capability: { name: item.capabilityName },
     ...(item.destination === "native" ? { targetId: item.targetId } : {}),

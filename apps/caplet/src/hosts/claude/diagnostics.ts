@@ -21,7 +21,7 @@ export function cliUnavailableDiagnostic(
     severity: "warn",
     code: "acf.claude.cli-unavailable",
     targetId: "claude",
-    message: `Claude plugin registration was not ${verb}: ${failure.message}. Install Claude Code and re-run \`caplet apply\`, or run:\n${indent(commands)}`,
+    message: `Claude plugin registration was not ${verb}: ${failure.message}. Install Claude Code and re-run \`caplet apply -t claude\`, or run:\n${indent(commands)}`,
     data: { commands },
   };
 }
@@ -44,7 +44,7 @@ export function stateReadDiagnostic(
       severity: "warn",
       code: "acf.claude.cli-unavailable",
       targetId: "claude",
-      message: `Could not start \`${command}\` (${failure.message}); ${changed}. Install Claude Code and re-run \`caplet apply\`.`,
+      message: `Could not start \`${command}\` (${failure.message}); ${changed}. Install Claude Code and re-run \`caplet apply -t claude\`.`,
       data: { commands: [] },
     };
   }
@@ -53,7 +53,7 @@ export function stateReadDiagnostic(
       severity: "warn",
       code: "acf.claude.state-unreadable",
       targetId: "claude",
-      message: `Could not read Claude plugin state (${failure.message}); ${changed}. Run \`${command}\` to inspect it, then re-run \`caplet apply\`.`,
+      message: `Could not read Claude plugin state (${failure.message}); ${changed}. Run \`${command}\` to inspect it, then re-run \`caplet apply -t claude\`.`,
       data: { command },
     };
   }
@@ -61,7 +61,7 @@ export function stateReadDiagnostic(
     severity: "error",
     code: "acf.claude.command-failed",
     targetId: "claude",
-    message: `\`${command}\` failed: ${failure.message}; ${changed}. Fix the cause and re-run \`caplet apply\`.`,
+    message: `\`${command}\` failed: ${failure.message}; ${changed}. Fix the cause and re-run \`caplet apply -t claude\`.`,
     data: { command, skipped: [] },
   };
 }
@@ -83,7 +83,7 @@ export function commandFailedDiagnostic(
     targetId: "claude",
     message: policy
       ? `\`${command}\` was blocked by Claude host policy: ${failure.message}. Caplet does not fall back to loose output; ask your administrator to allow the marketplace or set \`targets.claude.carrier: loose\`.${skippedText}`
-      : `\`${command}\` failed: ${failure.message}. Fix the cause and re-run \`caplet apply\`.${skippedText}`,
+      : `\`${command}\` failed: ${failure.message}. Fix the cause and re-run \`caplet apply -t claude\`.${skippedText}`,
     data: { command, skipped },
   };
 }
@@ -99,7 +99,7 @@ export function versionMismatchDiagnostic(
 ): Diagnostic {
   const recovery =
     pending === undefined
-      ? "Check that the marketplace directory lists the new version and re-run `caplet apply`."
+      ? "Check that the marketplace directory lists the new version and re-run `caplet apply -t claude`."
       : `\`caplet apply\` runs \`${pending}\`.`;
   return {
     severity: "warn",
@@ -155,7 +155,7 @@ export function marketplaceForeignDiagnostic(plan: ClaudeScopePlan): Diagnostic 
     severity: "error",
     code: "acf.claude.marketplace-foreign",
     targetId: "claude",
-    message: `Claude marketplace \`${plan.marketplace}\` is registered from ${where}, not from caplet's ${plan.marketplaceDir}, so caplet ran no Claude command for ${plan.target.scope} scope: adding caplet's directory would repoint it, and uninstalling or removing would change plugins caplet did not install. Remove or rename that marketplace (\`${command}\` also uninstalls its plugins), then re-run \`caplet apply\`.`,
+    message: `Claude marketplace \`${plan.marketplace}\` is registered from ${where}, not from caplet's ${plan.marketplaceDir}, so caplet ran no Claude command for ${plan.target.scope} scope: adding caplet's directory would repoint it, and uninstalling or removing would change plugins caplet did not install. Remove or rename that marketplace (\`${command}\` also uninstalls its plugins), then re-run \`caplet apply -t claude\`.`,
     data: {
       marketplace: plan.marketplace,
       source: foreign?.source,
@@ -222,7 +222,7 @@ export function uninstallHeldDiagnostic(
     severity: "warn",
     code: "acf.claude.uninstall-held",
     targetId: "claude",
-    message: `\`${plugin.id}\` stays installed at Claude ${plan.claudeScope} scope although ${change}, because uninstalling it would delete the options and secrets Claude may have saved for it. ${until} To uninstall it and drop them, run \`${command}\`, then re-run \`caplet apply\`.`,
+    message: `\`${plugin.id}\` stays installed at Claude ${plan.claudeScope} scope although ${change}, because uninstalling it would delete the options and secrets Claude may have saved for it. ${until} To uninstall it and drop them, run \`${command}\`, then re-run \`caplet apply -t claude\`.`,
     data: { plugin: plugin.id, command },
   };
 }

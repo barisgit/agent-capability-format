@@ -25,12 +25,15 @@ export function regionEditProblem(
   return isTomlRegionName(marker.name) ? tomlEditProblem(text) : markerProblem(text);
 }
 
-/** `acf.apply.uneditable` (error): caplet writes nothing to `file` and keeps what it recorded. */
+/**
+ * `acf.apply.uneditable` (error): caplet writes nothing to `file` and keeps what it recorded. The
+ * recovery names the target, which a plain apply skips when it is not a default one.
+ */
 export function uneditableFile(file: string, problem: string, targetId?: TargetId): Diagnostic {
   return {
     severity: "error",
     code: UNEDITABLE_FILE_CODE,
-    message: `caplet changes nothing in ${file}: ${problem}. Fix the file, then run caplet apply`,
+    message: `caplet changes nothing in ${file}: ${problem}. Fix the file, then run caplet apply${targetId === undefined ? "" : ` -t ${targetId}`}`,
     path: file,
     ...(targetId === undefined ? {} : { targetId }),
   };
