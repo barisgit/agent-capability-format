@@ -2962,7 +2962,8 @@ writes nothing under `.agents/skills/`. A shared copy this run does not write
 is kept only while its capability and skill still apply (§6) to a configured
 default target that discovers the root and is not part of the run, or, when
 the run includes no target that discovers the root, to any known one;
-otherwise it is removed as stale. A target that discovers the shared root defaults to shared-only emission to avoid duplicate skill names; a
+otherwise it is removed as stale. For the user scope the configured default
+targets are those of the user configuration alone; a project's do not count. A target that discovers the shared root defaults to shared-only emission to avoid duplicate skill names; a
 target that does not emits to its native skill root.
 
 The shared copy is one artifact read by every selected target that

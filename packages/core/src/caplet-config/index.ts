@@ -15,13 +15,14 @@ export const capletConfigLocations = [
   path.join(".", ".agents", "caplet.yml"),
 ] as const;
 
+/** The effective configuration for `cwd`, with the home file's own as `userConfig`. */
 export async function readCapletConfig(
   cwd = ".",
-): Promise<{ config: CapletConfig; diagnostics: Diagnostic[] }> {
+): Promise<{ config: CapletConfig; userConfig: CapletConfig; diagnostics: Diagnostic[] }> {
   const diagnostics: Diagnostic[] = [];
   const user = await readConfigFile(capletConfigLocations[0], diagnostics);
   const project = await readConfigFile(path.resolve(cwd, ".agents", "caplet.yml"), diagnostics);
-  return { config: mergeCapletConfig(user, project), diagnostics };
+  return { config: mergeCapletConfig(user, project), userConfig: user, diagnostics };
 }
 
 export function mergeCapletConfig(

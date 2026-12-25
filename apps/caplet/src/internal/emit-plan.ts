@@ -96,6 +96,7 @@ export async function buildEmitPlan(
   const context: PlanContext = {
     cwd,
     config,
+    userConfig: configResult.userConfig,
     targets,
     fs: diskReadOnlyFs(),
     capabilitiesDirs: opts?.capabilitiesDirs,
@@ -304,6 +305,8 @@ function applicableAcrossScopes(
 type PlanContext = {
   cwd: string;
   config: CapletConfig;
+  /** `~/.agents/caplet.yml` alone, without the project's overrides. */
+  userConfig: CapletConfig;
   targets: readonly TargetId[];
   fs: ReadOnlyFs;
   /** Disposable source locations, used only at the adapter emission seam. */
@@ -352,7 +355,7 @@ type ScopePlanning = {
   context: PlanContext;
   state: PlanState;
   canonicalSkillReaders: readonly TargetId[];
-  /** Default targets outside this run that read the shared skills root. */
+  /** Default targets of the scope's own configuration outside this run that read the shared root. */
   unplannedSkillReaders: readonly TargetId[];
   /** The shared-root readers a refusal blocks, by capability name. */
   blockedReaders: ReadonlyMap<string, readonly TargetId[]>;
@@ -371,7 +374,9 @@ async function planScope(
     targetMap[targetId]?.discoversCanonicalSkills === true &&
     installRootFor(targetId, scopeRoot, context.config, context.cwd) !== null;
   const canonicalSkillReaders = context.targets.filter(readsCanonicalSkills);
-  const unplannedSkillReaders = targetSelection({}, context.config).filter(
+  // A project's defaults must not decide which hosts still need the user's skills.
+  const scopeConfig = scopeRoot.scope === "user" ? context.userConfig : context.config;
+  const unplannedSkillReaders = targetSelection({}, scopeConfig).filter(
     (targetId) => !context.targets.includes(targetId) && readsCanonicalSkills(targetId),
   );
   // A run that plans a reader decides for the configured hosts; one that plans none, such as

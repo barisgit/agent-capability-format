@@ -1028,7 +1028,7 @@ keep its entries. Files are matched by `physicalPath`, so a link to such a
 file is left alone too.
 A canonical-root entry this run does not plan is kept only while its capability
 and facet still apply to a default target that reads the root and that the run
-did not plan, or, when the run plans no reader of the root, to any reader in the
+did not plan (for user scope a default of `~/.agents/caplet.yml` alone), or, when the run plans no reader of the root, to any reader in the
 target registry (`unplannedReaderFacets`). So `--target claude` or default
 targets narrowed to it leave other hosts' skills alone, while an exclusion for a
 planned reader wins. A marker region whose bytes are
