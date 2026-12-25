@@ -46,7 +46,8 @@ import {
 
 /**
  * The facet keys ({@link capabilityFacetKeys}) of each capability of one scope that apply to a
- * known reader of the shared skills root this run does not plan, configured or not.
+ * reader of the shared skills root this run does not plan: a configured default target, or any
+ * known reader when the run plans none.
  */
 export type ScopeFacets = ReadonlyMap<string, ReadonlySet<string>>;
 

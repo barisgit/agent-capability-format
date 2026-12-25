@@ -371,11 +371,18 @@ async function planScope(
     targetMap[targetId]?.discoversCanonicalSkills === true &&
     installRootFor(targetId, scopeRoot, context.config, context.cwd) !== null;
   const canonicalSkillReaders = context.targets.filter(readsCanonicalSkills);
+  const unplannedSkillReaders = targetSelection({}, context.config).filter(
+    (targetId) => !context.targets.includes(targetId) && readsCanonicalSkills(targetId),
+  );
+  // A run that plans a reader decides for the configured hosts; one that plans none, such as
+  // `-t claude`, cannot tell which other hosts the shared copies serve.
   state.unplannedReaderFacets.set(
     scopeRoot.scope,
     facetsForReaders(
       capabilities,
-      targetIds.filter((id) => !context.targets.includes(id) && readsCanonicalSkills(id)),
+      canonicalSkillReaders.length > 0
+        ? unplannedSkillReaders
+        : targetIds.filter(readsCanonicalSkills),
     ),
   );
   const applicable = await applicableByTarget(scopeRoot, applicableCapabilities, context);
@@ -385,9 +392,7 @@ async function planScope(
     context,
     state,
     canonicalSkillReaders,
-    unplannedSkillReaders: targetSelection({}, context.config).filter(
-      (targetId) => !context.targets.includes(targetId) && readsCanonicalSkills(targetId),
-    ),
+    unplannedSkillReaders,
     blockedReaders: await blockedSkillReaders(canonicalSkillReaders, applicable, emit),
     emit,
   };

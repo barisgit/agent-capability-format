@@ -63,6 +63,10 @@ test("a narrowed run keeps a shared skill while another reader still gets it", a
   expect((await run("apply")).exitCode).toBe(0);
   expect(existsSync(skill)).toBe(true);
 
+  await writeText(
+    path.join(scope.agentsDir, "caplet.yml"),
+    "emit:\n  defaultTargets: [claude, codex, pi]\n",
+  );
   await select("    only: [claude, pi]\n");
   expect((await run("apply", "-t", "claude,codex")).exitCode).toBe(0);
   expect(existsSync(skill)).toBe(true);
@@ -80,4 +84,24 @@ test("an edited skill no reader gets any more is kept and reported as drift", as
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toContain("acf.apply.drift");
   expect(await readText(skill)).toBe("my edits\n");
+});
+
+test("excluding a planned reader removes its shared skill although an unconfigured host could read it", async () => {
+  const { scope, select, run, skill } = await installed();
+  await writeText(
+    path.join(scope.agentsDir, "caplet.yml"),
+    "emit:\n  defaultTargets: [claude, codex]\n",
+  );
+  expect((await run("apply")).exitCode).toBe(0);
+  expect(existsSync(skill)).toBe(true);
+
+  await select("    except: [codex]\n");
+  expect((await run("update", "--no-apply")).exitCode).toBe(0);
+  expect((await run("check")).exitCode).toBe(1);
+  // A run without any shared-root reader leaves the copy to the runs that plan one.
+  expect((await run("apply", "-t", "claude")).exitCode).toBe(0);
+  expect(existsSync(skill)).toBe(true);
+  expect((await run("apply")).exitCode).toBe(0);
+  expect(existsSync(skill)).toBe(false);
+  expect((await run("check")).exitCode).toBe(0);
 });

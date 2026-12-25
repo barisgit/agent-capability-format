@@ -1027,9 +1027,11 @@ capability, target or scope reported it, and the sweep and `caplet remove`
 keep its entries. Files are matched by `physicalPath`, so a link to such a
 file is left alone too.
 A canonical-root entry this run does not plan is kept only while its capability
-and facet still apply to a reader of that root in the target registry that the
-run did not plan (`unplannedReaderFacets`), so `--target claude` or narrowed
-default targets leave other hosts' skills alone. A marker region whose bytes are
+and facet still apply to a default target that reads the root and that the run
+did not plan, or, when the run plans no reader of the root, to any reader in the
+target registry (`unplannedReaderFacets`). So `--target claude` or default
+targets narrowed to it leave other hosts' skills alone, while an exclusion for a
+planned reader wins. A marker region whose bytes are
 already as planned but that no sidecar entry records stays in the plan with
 `acf.apply.unrecorded`, so apply records it. Before writing,
 each install root is checked against its output boundary (the root, a
