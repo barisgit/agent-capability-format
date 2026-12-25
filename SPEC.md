@@ -2312,7 +2312,8 @@ in `capabilities/` stay installed.
 
 Rewriting `capabilities.yml` MUST keep the comments, key order and quoting of
 everything the edit does not change, and blank lines between entries.
-Comments attached to a removed entry MAY go with it.
+Comments attached to a removed entry MAY go with it; one a blank line separates
+from the entry MUST stay.
 
 ### 17.4 `capabilities.yml` shape
 

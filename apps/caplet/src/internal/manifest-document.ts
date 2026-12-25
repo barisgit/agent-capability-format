@@ -31,11 +31,10 @@ export class ManifestDocument {
     if (!isSeq(entries)) throw validationError("capabilities.yml has no capabilities list to edit");
     this.#entries = entries;
     this.#layout = layoutOf(source, entries);
-    // The parser drops the blank line between the last entry and the comments after it.
-    const end = (entries.items.at(-1) as Node | undefined)?.range?.[1];
-    if (end === undefined || !entries.comment) return;
-    const before = source.slice(0, source.indexOf("#", end));
-    if (/\n[ \t\r]*\n[ \t]*$/.test(before)) entries.comment = `\n${entries.comment}`;
+    // The parser drops the blank line between an entry and the comments after it.
+    const last = entries.items.at(-1) as Node | undefined;
+    if (last !== undefined) keepBlankLine(source, last, entries);
+    for (const item of entries.items as Node[]) keepBlankLine(source, item, item);
   }
 
   /** Appends an entry. */
@@ -52,18 +51,28 @@ export class ManifestDocument {
   remove(index: number): void {
     const items = this.#entries.items as Node[];
     const [removed] = items.splice(index, 1);
-    const comment = removed?.commentBefore ?? "";
-    const attached = [...comment.matchAll(/\n[ \t\r]*\n/g)].at(-1);
-    if (attached === undefined) return;
-    const kept = comment.slice(0, attached.index);
+    if (removed === undefined) return;
+    // A final line break in `commentBefore` is a blank line before the entry, and a leading one in
+    // `comment` a blank line after it (see `keepBlankLine`).
+    const before = `${removed.commentBefore ?? ""}\n`;
+    const attached = [...before.matchAll(/\n[ \t\r]*\n/g)].at(-1);
+    const kept = attached === undefined ? [] : [before.slice(0, attached.index)];
+    if (removed.comment?.startsWith("\n")) kept.push(removed.comment.replace(/^\n|\n$/g, ""));
     const next = items[index];
     if (next !== undefined) {
-      next.commentBefore = next.commentBefore ? `${kept}\n\n${next.commentBefore}` : kept;
-      if (removed?.spaceBefore === true) next.spaceBefore = true;
+      if (kept.length > 0) {
+        next.commentBefore = [...kept, next.commentBefore ?? ""]
+          .join("\n\n")
+          .replace(/\n\n$/, "\n");
+        next.spaceBefore = true;
+      }
+      if (index === 0) next.spaceBefore = false;
       return;
     }
-    const after = this.#entries.comment ? `\n${this.#entries.comment}` : "";
-    this.#entries.comment = `${removed?.spaceBefore === true ? "\n" : ""}${kept}${after}`;
+    if (kept.length === 0) return;
+    const after = this.#entries.comment;
+    const parts = [...kept, ...(after ? [after.replace(/^\n/, "")] : [])];
+    this.#entries.comment = `\n${parts.join("\n\n")}`;
   }
 
   /** Narrows the entry at `index` to `entry`'s capability selectors and renames. */
@@ -105,6 +114,14 @@ export class ManifestDocument {
     const text = this.#document.toString({ ...options, lineWidth: 0 });
     return eol === "\n" ? text : text.replace(/\r?\n/g, eol);
   }
+}
+
+/** Marks the blank line `source` has between `entry` and the comment `holder` keeps after it. */
+function keepBlankLine(source: string, entry: Node, holder: Node): void {
+  const end = entry.range?.[1];
+  if (end === undefined || !holder.comment) return;
+  const before = source.slice(0, source.indexOf("#", end));
+  if (/\n[ \t\r]*\n[ \t]*$/.test(before)) holder.comment = `\n${holder.comment}`;
 }
 
 /** The formatting choices of a manifest that the YAML library takes as options, not from nodes. */

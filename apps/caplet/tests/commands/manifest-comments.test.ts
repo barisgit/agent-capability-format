@@ -111,3 +111,63 @@ test("remove refuses to drop an entry another one refers to, changing nothing", 
   expect(result.stderr).toContain("Unresolved alias");
   expect(await readText(manifest)).toBe(text);
 });
+
+test("removing an entry keeps the comments a blank line separates from it", async () => {
+  const scope = await setup();
+  const manifest = path.join(scope.agentsDir, "capabilities.yml");
+  await writeText(
+    path.join(scope.sourceRoot, "gamma", "acf.yml"),
+    "acf: 1\nname: gamma\nversion: 1.0.0\n",
+  );
+  const entry = (name: string) => `  - source: path:${path.join(scope.sourceRoot, name)}\n`;
+  const head = "acf: 1\ncapabilities:\n";
+  const heading = "\n  # == work tools ==\n";
+  const cases: Array<{ text: string; removed: string; left: string }> = [
+    {
+      text: `${head}${entry("alpha")}${heading}\n${entry("beta")}${entry("gamma")}`,
+      removed: "beta-cap",
+      left: `${head}${entry("alpha")}${heading}\n${entry("gamma")}`,
+    },
+    {
+      text: `${head}${entry("alpha")}${heading}\n  # about beta\n${entry("beta")}${entry("gamma")}`,
+      removed: "beta-cap",
+      left: `${head}${entry("alpha")}${heading}\n${entry("gamma")}`,
+    },
+    {
+      text: `${head}${entry("alpha")}${heading}\n${entry("beta")}`,
+      removed: "beta-cap",
+      left: `${head}${entry("alpha")}${heading}`,
+    },
+    {
+      text: `${head}${entry("alpha")}${heading}\n${entry("beta")}\n  # the end\n`,
+      removed: "beta-cap",
+      left: `${head}${entry("alpha")}${heading}\n  # the end\n`,
+    },
+    {
+      text: `${head}${entry("alpha")}${heading}\n${entry("beta")}`,
+      removed: "alpha-cap",
+      left: `${head}  # == work tools ==\n\n${entry("beta")}`,
+    },
+    {
+      text: `${head}${entry("alpha")}\n    # indented\n\n${entry("beta")}`,
+      removed: "alpha-cap",
+      left: `${head}  # indented\n\n${entry("beta")}`,
+    },
+    {
+      text: `${head}${entry("alpha")}\n    # indented\n\n${entry("beta")}${entry("gamma")}`,
+      removed: "gamma",
+      left: `${head}${entry("alpha")}\n    # indented\n\n${entry("beta")}`,
+    },
+    {
+      text: `${head}${entry("alpha")}${entry("beta")}\n    # indented\n`,
+      removed: "beta-cap",
+      left: `${head}${entry("alpha")}\n  # indented\n`,
+    },
+  ];
+  for (const { text, removed, left } of cases) {
+    await writeText(manifest, text);
+    await run(scope, "update", "--no-apply");
+    await run(scope, "remove", removed);
+    expect(await readText(manifest)).toBe(left);
+  }
+});
