@@ -83,8 +83,7 @@ test("caplet preserves concise scalar and list capability selectors when rewriti
     expect(listResult.exitCode).toBe(0);
     const rewritten = await readText(manifestPath);
     expect(rewritten).toContain("capabilities:");
-    expect(rewritten).toContain("  - alpha");
-    expect(rewritten).toContain("  - beta");
+    expect(rewritten).toContain("capabilities: [alpha, beta]");
   } finally {
     await cleanup(scope);
   }

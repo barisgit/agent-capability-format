@@ -2068,6 +2068,8 @@ Drift handling:
   than absence carry `acf.lock.unreadable`. CLI commands report these with the
   lock path and exit 2 (also `check --frozen`, with result `invalid`), not an
   internal error.
+- `writeLockfile` resolves a symbolic link at the lock path (`linkTarget`) and
+  writes its temporary file beside the real target, so the link survives.
 - An edited snapshot fails its payload digest (above).
 - Overwrite protection for drifted capabilities (`--force`) and an explicit
   `--prune` flag are not part of the current CLI. `caplet update` and
@@ -2909,7 +2911,9 @@ in `apps/caplet/src/cli.ts`); it is not a separate implementation path.
 - `caplet add <source> [--pin <ref>] [--path <subdir>] [--scope user|project] [--no-apply]`
   accepts exactly one source (extra positionals exit 2 before any write),
   inventories the source and reports selected capabilities before mutation,
-  mutates `capabilities.yml`, resolves, and
+  mutates `capabilities.yml` as a YAML document (`internal/manifest-document.ts`:
+  comments, key order and quoting stay; runs of blank lines and the spaces
+  before a trailing comment collapse to one), resolves, and
   applies by default. Before committing installer state, it validates the entire
   emission plan against disposable snapshots, including facet and unowned-path
   conflicts. A later apply failure restores the exact prior manifest, lock,

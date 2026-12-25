@@ -1,4 +1,4 @@
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import path from "node:path";
 import { isErrno } from "./guards.js";
 
@@ -10,6 +10,26 @@ export async function exists(absPath: string): Promise<boolean> {
     if (isErrno(error, "ENOENT")) return false;
     throw error;
   }
+}
+
+/**
+ * The file a write to `filePath` should replace so that a symbolic link there survives: what the
+ * link points to, existing or not, or the path itself when it is no link.
+ */
+export async function linkTarget(filePath: string): Promise<string> {
+  try {
+    return await realpath(filePath);
+  } catch (error) {
+    if (!isErrno(error, "ENOENT")) throw error;
+  }
+  let link: string;
+  try {
+    link = await readlink(filePath);
+  } catch (error) {
+    if (isErrno(error, "ENOENT")) return filePath;
+    throw error;
+  }
+  return await linkTarget(path.resolve(await realpath(path.dirname(filePath)), link));
 }
 
 export async function readText(absPath: string): Promise<string> {

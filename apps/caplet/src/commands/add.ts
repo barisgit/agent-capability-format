@@ -4,6 +4,7 @@ import {
   type CapabilityEntry,
   type Diagnostic,
   isErrno,
+  linkTarget,
   type Scope,
   type ScopeRoot,
 } from "@caplet/core";
@@ -86,7 +87,9 @@ async function addSource(args: Record<string, unknown>): Promise<void> {
     return;
   }
   selectManifestCapabilities(entry, inventory, selected, parsedSource.selector);
-  const previous = await readFile(root.manifestPath).catch((error: unknown) => {
+  // A failed add through a link restores the file it points to and leaves the link.
+  const manifestFile = await linkTarget(root.manifestPath);
+  const previous = await readFile(manifestFile).catch((error: unknown) => {
     if (isErrno(error, "ENOENT")) return null;
     throw error;
   });
@@ -105,8 +108,8 @@ async function addSource(args: Record<string, unknown>): Promise<void> {
   } finally {
     // Preserve comments, formatting and even absence on every failed add, not a reserialization.
     if (!succeeded) {
-      if (previous === null) await rm(root.manifestPath, { force: true });
-      else await writeFile(root.manifestPath, previous);
+      if (previous === null) await rm(manifestFile, { force: true });
+      else await writeFile(manifestFile, previous);
     }
   }
 }

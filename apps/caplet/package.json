@@ -45,7 +45,8 @@
     "@caplet/installer": "workspace:*",
     "@caplet/sdk": "workspace:*",
     "citty": "0.1.6",
-    "consola": "3.4.0"
+    "consola": "3.4.0",
+    "yaml": "2.8.1"
   },
   "devDependencies": {
     "@typescript/native-preview": "7.0.0-dev.20251104.1",

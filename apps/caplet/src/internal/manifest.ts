@@ -5,12 +5,12 @@ import {
   type CapabilitiesYml,
   type CapabilityEntry,
   capabilitiesYmlSchema,
+  linkTarget,
   retainLockedCapabilities,
   type ScopeRoot,
   type SourceSpec,
   slugSchema,
   sourceUrlCredentialProblem,
-  stringifyYml,
 } from "@caplet/core";
 import {
   canonicalizePathLocation,
@@ -22,6 +22,8 @@ import {
   writeLockfile,
 } from "@caplet/installer";
 import { validationError } from "./args.js";
+import { readTextIfExists } from "./fs.js";
+import { ManifestDocument } from "./manifest-document.js";
 
 /** A CLI source and its parsed transport, with an optional GitHub capability selector. */
 export type ParsedAddSource = {
@@ -109,8 +111,9 @@ export async function addManifestEntry(
       `source already exists: ${sourceString(entry.source, path.dirname(root.manifestPath))}`,
     );
   }
-  manifest.capabilities.push(entry);
-  await writeCapabilitiesYml(root, manifest);
+  const document = new ManifestDocument(await readTextIfExists(root.manifestPath));
+  document.add(entry);
+  await writeManifest(root, document);
   return entry;
 }
 
@@ -132,7 +135,8 @@ export async function removeManifestEntries(
   const sourceIdsToRemove = new Set<string>();
   const lockUpdates = new Map<string, RetainedSelection>();
   const found = new Set<string>();
-  const kept = manifest.capabilities.flatMap((entry) => {
+  const edits: Array<(document: ManifestDocument) => void> = [];
+  for (const [index, entry] of manifest.capabilities.entries()) {
     const id = entrySourceId(entry, path.dirname(root.manifestPath));
     const legacyId = sourceString(entry.source, path.dirname(root.manifestPath));
     const lockEntry = lock?.entries.find(
@@ -142,26 +146,30 @@ export async function removeManifestEntries(
     for (const name of lockEntry?.capabilityNames ?? []) locked.add(name);
     const matched = installed.filter((candidate) => removing.has(candidate));
     if (typeof entry.rename === "string" && removing.has(entry.rename)) matched.push(entry.rename);
-    if (matched.length === 0) return [entry];
+    if (matched.length === 0) continue;
     for (const candidate of matched) found.add(candidate);
     const survivors = installed.filter((candidate) => !removing.has(candidate));
     if (survivors.length === 0) {
       sourceIdsToRemove.add(id);
       sourceIdsToRemove.add(legacyId);
-      return [];
+      edits.push((document) => document.remove(index));
+      continue;
     }
 
     const retained = retainSourceSelection(entry, lockEntry, survivors);
     if (lockEntry !== undefined) lockUpdates.set(lockEntry.sourceId, retained.update);
-    return [retained.entry];
-  });
+    edits.push((document) => document.narrow(index, retained.entry));
+  }
   const unknown = names.filter((name) => !found.has(name));
   if (unknown.length > 0) {
     throw validationError(
       `unknown ${unknown.length === 1 ? "capability" : "capabilities"}: ${unknown.join(", ")}`,
     );
   }
-  await writeCapabilitiesYml(root, { ...manifest, capabilities: kept });
+  const document = new ManifestDocument(await readTextIfExists(root.manifestPath));
+  // From the last entry on, so a removal does not move the entries still to edit.
+  for (const edit of edits.reverse()) edit(document);
+  await writeManifest(root, document);
   if (lock !== null) {
     await writeLockfile(root.lockPath, {
       acf: 1,
@@ -265,39 +273,22 @@ export async function readManifestForMutation(root: ScopeRoot): Promise<Capabili
   return manifest.value;
 }
 
-/** Validates and serializes a scope manifest, preserving source-relative path intent. */
-export async function writeCapabilitiesYml(
-  root: ScopeRoot,
-  manifest: CapabilitiesYml,
-): Promise<void> {
-  const parsed = capabilitiesYmlSchema.safeParse(manifest);
-  if (!parsed.success) {
-    throw validationError(`invalid capabilities.yml: ${parsed.error.message}`);
+/** Validates an edited manifest and writes it, through a symbolic link when there is one. */
+async function writeManifest(root: ScopeRoot, document: ManifestDocument): Promise<void> {
+  let text: string;
+  try {
+    const parsed = capabilitiesYmlSchema.safeParse(document.value());
+    if (!parsed.success) throw parsed.error;
+    text = document.toString();
+  } catch (error) {
+    // For example, an alias whose anchor was on the removed entry.
+    const reason = error instanceof Error ? error.message : String(error);
+    throw validationError(
+      `cannot rewrite ${root.manifestPath}: ${reason}. Edit it by hand, then run caplet apply`,
+    );
   }
-  await mkdir(path.dirname(root.manifestPath), { recursive: true });
-  const humanReadable = manifest.capabilities.map(
-    ({ source, capabilities: selected, ...entry }) => ({
-      source: manifestSourceString(source),
-      ...(selected === undefined
-        ? {}
-        : { capabilities: selected.length === 1 ? selected[0] : selected }),
-      ...entry,
-    }),
-  );
-  const document = {
-    acf: 1,
-    ...(manifest.defaults === undefined ? {} : { defaults: manifest.defaults }),
-    capabilities: humanReadable,
-  };
-  await writeFile(root.manifestPath, stringifyYml(document), "utf8");
-}
-
-// Path locations are written exactly as stored: relative ones stay relative to the manifest
-// directory (SPEC 18.3). New CLI inputs are made absolute against the caller's cwd before they
-// reach the manifest (see anchorPathSource).
-function manifestSourceString(source: SourceSpec): string {
-  if (source.kind === "path") return `path:${source.location}`;
-  return sourceString(source);
+  await mkdir(path.dirname(await linkTarget(root.manifestPath)), { recursive: true });
+  await writeFile(root.manifestPath, text, "utf8");
 }
 
 /** Returns the entry with a relative or home-relative `path:` location made absolute from baseDir. */

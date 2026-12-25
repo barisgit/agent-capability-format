@@ -2657,7 +2657,9 @@ This guarantees emission never runs against a lockfile that does not
 describe the current `capabilities.yml`.
 
 Lockfile writes MUST be atomic replacements (temporary file and rename on the
-same filesystem), never truncation in place. If a resolution cannot commit its
+same filesystem), never truncation in place. A symbolic link at the lock path
+MUST stay, and the file it points to is the one replaced; the same holds when a
+failed `add` restores the lock or the manifest. If a resolution cannot commit its
 lock, it MUST restore snapshot replacements, additions and removals made by that
 resolution. An `add` MUST validate the complete selection and emission plan,
 including facet and ownership conflicts, before committing snapshots and lock;

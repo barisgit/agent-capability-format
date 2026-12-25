@@ -14,6 +14,7 @@ import { PAYLOAD_DIGEST_PATTERN } from "../hash/payload-digest.js";
 import { type SourceFormat, sourceFormats } from "../types/interop.js";
 import { type CapabilityEntry, type Diagnostic, selectorKeys } from "../types/model.js";
 import { compareCodeUnits } from "../utils/compare.js";
+import { linkTarget } from "../utils/fs.js";
 import { isErrno, isRecord, isSlug, isStringArray, isStringMap } from "../utils/guards.js";
 
 /** Provenance and integrity of one capability a lock entry produced. */
@@ -102,14 +103,18 @@ export async function readLockfile(lockPath: string): Promise<CapabilitiesLock |
   }
 }
 
-/** Atomically replaces the canonical lock via a temporary file on the same filesystem. */
+/**
+ * Atomically replaces the canonical lock via a temporary file on the same filesystem. A symbolic
+ * link at `lockPath` stays and the file it points to is replaced.
+ */
 export async function writeLockfile(lockPath: string, lock: CapabilitiesLock): Promise<void> {
-  await mkdir(path.dirname(lockPath), { recursive: true });
-  const temporary = await mkdtemp(`${lockPath}.tmp-`);
+  const target = await linkTarget(lockPath);
+  await mkdir(path.dirname(target), { recursive: true });
+  const temporary = await mkdtemp(`${target}.tmp-`);
   try {
     const file = path.join(temporary, "lock");
     await writeFile(file, serializeLock(lock), "utf8");
-    await rename(file, lockPath);
+    await rename(file, target);
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }

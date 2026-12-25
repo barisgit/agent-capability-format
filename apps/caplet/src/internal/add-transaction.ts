@@ -1,12 +1,13 @@
 /** Recoverable installer-state checkpoint for the self-applying `add` command. */
 import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isErrno, type ScopeRoot } from "@caplet/core";
+import { isErrno, linkTarget, type ScopeRoot } from "@caplet/core";
 import { sidecarPath } from "../apply/sidecar.js";
 import { readBytesIfExists } from "./fs.js";
 import type { ApplicablePlan } from "./workflow.js";
 
-type Checkpoint = { destination: string; backup: string; existed: boolean; ownership: boolean };
+/** `file`: a lock or sidecar, restored in place of the current file rather than moved back. */
+type Checkpoint = { destination: string; backup: string; existed: boolean; file: boolean };
 
 /**
  * Restores prior snapshots, lock and ownership when `action` throws or reports failure.
@@ -33,23 +34,24 @@ export async function withInstallerRollback(
   try {
     for (const [name, destination] of [
       ["capabilities", root.capabilitiesDir],
-      ["lock", root.lockPath],
+      // The file a linked lock points to, so the link itself is never touched.
+      ["lock", await linkTarget(root.lockPath)],
       ...ownershipPaths.map((destination, index) => [`ownership-${index}`, destination] as const),
     ] as const) {
       const backup = path.join(backupDir, name);
       let existed = true;
-      const ownership = ownershipPaths.includes(destination);
+      const file = name !== "capabilities";
       try {
         await cp(destination, backup, {
           recursive: true,
           preserveTimestamps: true,
-          dereference: ownership,
+          dereference: file,
         });
       } catch (error) {
         if (!isErrno(error, "ENOENT")) throw error;
         existed = false;
       }
-      checkpoints.push({ destination, backup, existed, ownership });
+      checkpoints.push({ destination, backup, existed, file });
     }
     started = true;
     succeeded = await action();
@@ -60,7 +62,7 @@ export async function withInstallerRollback(
 }
 
 /** Restores via a sibling temporary file: output roots may live on another filesystem. */
-async function restoreOwnership(checkpoint: Checkpoint): Promise<void> {
+async function restoreFile(checkpoint: Checkpoint): Promise<void> {
   let temporary: string;
   try {
     temporary = await mkdtemp(
@@ -68,15 +70,15 @@ async function restoreOwnership(checkpoint: Checkpoint): Promise<void> {
     );
   } catch (error) {
     if (!isErrno(error, "EACCES")) throw error;
-    // Emission can overwrite a writable sidecar in a read-only directory. No sibling
+    // A run can overwrite a writable file in a read-only directory. No sibling
     // replacement is possible there; restore through that same file without unlinking it.
     await writeFile(checkpoint.destination, await readFile(checkpoint.backup));
     return;
   }
   try {
-    const replacement = path.join(temporary, "sidecar");
+    const replacement = path.join(temporary, "file");
     await cp(checkpoint.backup, replacement, { preserveTimestamps: true });
-    // Keep the current sidecar intact until its replacement is ready on the same filesystem.
+    // Keep the current file intact until its replacement is ready on the same filesystem.
     await rename(replacement, checkpoint.destination);
   } finally {
     await rm(temporary, { recursive: true, force: true });
@@ -102,15 +104,15 @@ async function restoreCheckpoints(checkpoints: Checkpoint[], backupDir: string):
   }
 }
 
-/** Skips unchanged sidecars and otherwise restores one destination without affecting later roots. */
+/** Skips unchanged files and otherwise restores one destination without affecting later roots. */
 async function restoreCheckpoint(checkpoint: Checkpoint): Promise<void> {
-  if (checkpoint.ownership) {
+  if (checkpoint.file) {
     const before = checkpoint.existed ? await readFile(checkpoint.backup) : null;
     const current = await readBytesIfExists(checkpoint.destination);
-    // A failed write may leave an unchanged sidecar in an unwritable root.
+    // A failed write may leave an unchanged file in an unwritable root.
     if (before === null ? current === null : current !== null && before.equals(current)) return;
     if (checkpoint.existed) {
-      await restoreOwnership(checkpoint);
+      await restoreFile(checkpoint);
       return;
     }
   }
